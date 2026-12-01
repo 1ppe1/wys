@@ -1,6 +1,6 @@
 # ADR-0032: Homebrew の tap と、VS Code の拡張の配布
 
-- **状態:** Proposed
+- **状態:** Accepted（2026-12-01、ユーザーが承認）
 - **日付:** 2026-11-17
 - **関連:** ADR-0030（配布の方式。論点 1 を一部置き換える）、ADR-0026（LSP）、ADR-0029（版と Tier）、0.1.x の計画（使ってもらう土台）
 
@@ -37,7 +37,7 @@ ADR-0030 の論点 1 は、配布の経路を **GitHub Releases だけ**とし�
 
 ## 決定
 
-**案B を提案する。**
+**案B を採る。**
 
 1. **Homebrew**: tap `1ppe1/homebrew-wys` の `Formula/wys.rb`。Release の tar.gz（macOS arm64 と Linux x86_64）と SHA-256 を指し、`libexec` に展開して `bin/wys` をリンクする。`brew test` は `hello` のビルドと実行。ソースからのビルドと bottle は作らない。
 2. **版ごとの手順**: Release を公開した後に、tap の Formula の `url` と `sha256` を新しい版に更新する（`SHA256SUMS` の値をそのまま写す）。`brew audit --strict` と `brew test` を通してから push する。
