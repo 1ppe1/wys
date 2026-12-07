@@ -63,7 +63,7 @@ ADR-0014 論点 1 は「`console` / `env` のように細かく分ける」を�
 | 5. 根のコンテキストと配備時 | 根（`main` など agent の外）は、すべての Capability ∩ `WYS_CAPABILITIES`。未設定なら `fs` / `env` も使える。`WYS_CAPABILITIES=io,llm` のような既存の設定では、`fs` / `env` は外れる（未知の名前は無視 = 縮小、の規則と同じ向き） | 配備時に広げられない、の規則を保つ |
 | 6. 戻り値の型 | `str`（`Unknown` にしない） | 中身は文字列のデータで、そのまま使えるのは文字列としてだけ。構造を読むなら `parse_json` → `Unknown` → `validate[T]` の既存の道を通る |
 | 7. 失敗 | `Result`（ADR-0013）。`IoError = {kind: str, message: str}`。`kind` は `not_found` / `permission` / `invalid_utf8` / `too_large` / `denied` / `other` | `LlmError` / `PyError` と同じ形 |
-| 8. 上限と読み方 | ファイルを開いてから種類を確かめ、通常のファイル以外（ディレクトリ、FIFO、デバイスなど）は `Err(kind="other")`。サイズの報告には頼らず、16 MiB + 1 バイトまで読んで、超えたら `Err(kind="too_large")`（`/proc` のようにサイズを 0 と報告するファイルでも上限が効く）。不正な UTF-8 は `Err(kind="invalid_utf8")`（置き換えない）。相対パスはプロセスの作業ディレクトリが基準。NUL を含むパスは `Err(kind="other")` | メモリを使い切らない。単一スレッドのランタイムを FIFO で止めない（ADR-0020）。中身を黙って変えない |
+| 8. 上限と読み方 | ファイルは**ブロックしない形で開き**（`O_NONBLOCK`。書き手のいない FIFO は普通に開くと open の時点で止まるため）、開いた記述子で種類を確かめて、通常のファイル以外（ディレクトリ、FIFO、デバイスなど）は `Err(kind="other")`。通常のファイルでは `O_NONBLOCK` は読み取りに影響しない。サイズの報告には頼らず、16 MiB + 1 バイトまで読んで、超えたら `Err(kind="too_large")`（`/proc` のようにサイズを 0 と報告するファイルでも上限が効く）。不正な UTF-8 は `Err(kind="invalid_utf8")`（置き換えない）。相対パスはプロセスの作業ディレクトリが基準。NUL を含むパスは `Err(kind="other")` | メモリを使い切らない。単一スレッドのランタイムを FIFO で止めない（ADR-0020）。中身を黙って変えない |
 | 9. API キーの名前 | proxy が読むキーの名前（`ANTHROPIC_API_KEY`。ほかのプロバイダを足すならその名前も）は、Capability があっても `env` が `None` を返し、監査 `capability_denied`（`detail` は `protected name`）を残す。**これは事故を減らすための拒否で、保証ではない**（論点 10） | プログラムがうっかりキーをプロンプトや出力に入れる経路を、よくある形で塞ぐ |
 | 10. 保証の範囲 | `fs` と `env` は全部か無しかで、範囲は絞らない。保証しないこと: (a) `fs` を持てば、そのプロセスが読めるファイルは何でも読める（認証情報のファイル、`.env`、Linux の `/proc/self/environ` を通した環境変数とキーを含む）。(b) `env` を持てば、論点 9 の名前以外の環境変数（`cmd:` のプロバイダや他のサービスのキーを含む）は読める。(c) 読んだ値をプロンプトに入れれば、記録（`WYS_LLM_RECORD`）とトレースの本文（`WYS_TRACE_CONTENT=1`）に残る。`docs/security.md` 3 章にこの 3 点と「`fs` はサンドボックスではない」を書き、2.5 の「キーは現れない」を「proxy 以外のランタイムのコードはキーを読まない」に狭める。文書の例は「`main` で読んで、文面を agent に渡す」形にし、パスをモデルが決めるツールには `approval="required"` を勧める | 保証できないことを保証と書かない |
 | 11. 名前の衝突 | `read_file` / `env` という名前の利用者の関数と、`IoError` という名前の利用者の型は、組み込みと衝突する（既存の組み込みと同じ扱い）。`env` という名前のローカル変数は引き続き使えることをテストで確かめる | 0.y の破壊的変更として CHANGELOG と `docs/stability.md` に書く |
@@ -85,7 +85,7 @@ ADR-0014 論点 1 は「`console` / `env` のように細かく分ける」を�
   - `crates/wys_runtime`（入口、Capability の集合、監査）。
   - `wys explain` の出力、LSP のホバー、VS Code の文法（`uses` の後の名前）。
 - **テスト（先に書く）:**
-  - 実行結果: `lang/read_file_*`（成功、ない、不正な UTF-8、大きすぎる、ディレクトリ）、`lang/env_*`（ある、ない、キーの名前は `None`、`env` という名前のローカル変数）。テストのファイルのパスは `# expect-env:` で渡す。
+  - 実行結果: `lang/read_file_*`（成功、ない、不正な UTF-8、大きすぎる、ディレクトリ、書き手のいない FIFO が止まらずに `Err` になる）、`lang/env_*`（ある、ない、キーの名前は `None`、`env` という名前のローカル変数）。テストのファイルのパスは `# expect-env:` で渡す。
   - 型の検査: `types/E1102_fs_*`（`uses pure` のツールが補助関数を経由して `read_file` を呼ぶ）、`types/E1405_fs`、`types/W0203_fs`。
   - 実行時の強制: `ai/fs_capability_denied`（`fs` のない agent の本体からの呼び出しと、`WYS_CAPABILITIES=io,llm` の根）、`ai/env_capability_denied`（終了コード 101）。
   - explain と LSP のスナップショット。戻り値はヒープの値なので、生存オブジェクト数 0 を確かめる。
