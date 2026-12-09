@@ -1,6 +1,6 @@
 # AI SDK
 
-> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `cdfcc83`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `cbb0887`. The Japanese document is the source of truth (ADR-0031).
 
 The AI features of `wys` are written with standard functions and decorators (`@tool` / `@agent`), not with dedicated syntax (ADR-0022). LLM output and tool results are not trusted, and capabilities, approvals, and budgets are **enforced by the runtime**, not by instructions in a prompt. The design is described in `docs/design/ai-sdk.md` (Japanese), and the scope of the guarantees in [Security](security.md).
 

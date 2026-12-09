@@ -1,6 +1,6 @@
 # Stability and compatibility
 
-> This is a translation of [docs/stability.md](../stability.md) as of commit `cdfcc83`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/stability.md](../stability.md) as of commit `cbb0887`. The Japanese document is the source of truth (ADR-0031).
 
 This document describes how `wys` is versioned, what is kept stable and how far, the supported platforms, the support period, and how failures behave (NFR-006 / NFR-007 / NFR-008; decided in ADR-0029).
 
