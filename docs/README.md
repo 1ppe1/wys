@@ -23,6 +23,7 @@
 | [../editors/vscode/](../editors/vscode/README.md) | 0.1.x | VS Code の拡張（TextMate 文法、`wys lsp` を起動するクライアント）。`npm test` が examples を文法で字句に分ける |
 | [plans/release.md](plans/release.md) | 承認済み計画 | 公開準備（Phase 2 リリース）のタスク分解（T0〜T19）、ユーザーが決める事項（名称・ライセンス・版・配布・公開）、ADR-0027〜0030、出口条件 |
 | [plans/m6.md](plans/m6.md) | 承認済み計画 | M6 のタスク分解（T0〜T12）、Effect の推論・トレース・記録と再生・評価ケース・費用の上限・LSP の初期版、PoC6 の判定基準、M6a / M6b の分割基準 |
+| [plans/0.2.0.md](plans/0.2.0.md) | 承認済み計画 | 0.2.0 のタスク分解（T0〜T7）、テストと本番を 1 ファイルに・ファイルからのモック・`read_file` / `env` と Capability・OpenAI 互換のプロバイダ（判断待ち）、ADR-0033〜0035、出口条件 |
 | [plans/m2.md](plans/m2.md) | 完了 | M2 のタスク分解（T0〜T10）、暫定値表現、新しい ADR と診断コードの帯 |
 | [roadmap.md](roadmap.md) | 承認済み計画 | Phase 0〜3 のマイルストーン、決定順、直近タスク |
 | [spec/diagnostics-schema.json](spec/diagnostics-schema.json) | v0（草案） | 構造化診断JSONのスキーマ（DX-002, AC-005）。実装は `crates/wys_diagnostics` で、テストでスキーマ検証する |
