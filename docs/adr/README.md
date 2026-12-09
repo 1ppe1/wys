@@ -46,8 +46,8 @@
 | [0030](0030-distribution-and-release-process.md) | 配布（GitHub Releases、`bin/` + `lib/`、SHA-256）とリリースの手順 | Accepted | 2026-11-11 |
 | [0031](0031-documentation-languages.md) | 文書の言語（日本語を正とし、利用者向けの入口に英訳を置く） | Accepted | 2026-11-17 |
 | [0032](0032-homebrew-tap-and-editor-extension.md) | Homebrew の tap と、VS Code の拡張の配布（ADR-0030 論点 1 を一部置き換え） | Accepted | 2026-11-17 |
-| [0033](0033-test-mocks-and-mock-file-provider.md) | テストのモックと本番を 1 つのファイルに書く、ファイルのモック（`mock:`）、モデルなしの記録（ADR-0022 論点 10・ADR-0025 論点 6〜11 に足す） | Proposed | 2026-12-07 |
-| [0034](0034-read-file-env-and-capabilities.md) | `read_file` / `env` と、`fs` / `env` の Effect・Capability（ADR-0014 論点 1・ADR-0023 論点 7・ADR-0024 論点 13 に足す） | Proposed | 2026-12-07 |
+| [0033](0033-test-mocks-and-mock-file-provider.md) | テストのモックと本番を 1 つのファイルに書く、ファイルのモック（`mock:`）、モデルなしの記録（ADR-0022 論点 10・ADR-0025 論点 6〜11 に足す） | Accepted | 2026-12-09 |
+| [0034](0034-read-file-env-and-capabilities.md) | `read_file` / `env` と、`fs` / `env` の Effect・Capability（ADR-0014 論点 1・ADR-0023 論点 7・ADR-0024 論点 13 に足す） | Accepted | 2026-12-09 |
 
 ## 未決定事項との対応
 
