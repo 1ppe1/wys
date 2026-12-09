@@ -307,6 +307,8 @@ async def main() -> None uses io, llm:
 | `WYS_LLM_RECORD` | ランタイム | 要求と応答の記録先（M6、§19） |
 | `ANTHROPIC_API_KEY` | **proxy だけ** | API キー |
 
+`wys test` は `WYS_LLM_` で始まる変数をテストのプロセスに渡さない（テストは常に既定のモックで動く。ADR-0033 論点 2）。ほかの変数は渡す。
+
 ## 12. 初版の制限と M6 以降
 
 - `llm_generate` はブロックする（proxy を待つ間ほかのタスクは進まない）。API は `async` なので M6 で非ブロッキングにしても利用者のコードは変わらない。

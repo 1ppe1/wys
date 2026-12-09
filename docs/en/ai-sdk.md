@@ -114,6 +114,15 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<model name> wys run program.wys
 
 Setting a real provider for a program that uses `llm_mock_push` is a runtime error, so that tests and production are not mixed. Real providers cost money.
 
+### Tests and production in one file
+
+Push the test responses with `llm_mock_push` inside `test_*` functions, not in `main` (ADR-0033). `wys test` runs each test function in its own process and does not call `main`, so the same file works both ways:
+
+- `wys test program.wys`: the default mock, returning the responses that `test_*` pushed.
+- `wys run program.wys`: the provider from the environment (`anthropic`, `replay:`, and so on). `main` contains only the production path.
+
+`wys test` does not pass variables starting with `WYS_LLM_` (provider, model, proxy, recording) to the test processes. Even in a shell that exports a provider, tests do not touch the network and their results do not change. `WYS_CAPABILITIES`, `WYS_APPROVAL` and the like are passed through, so tests can check the capability and approval paths. See `examples/agents/` for examples.
+
 ## 4. Tracing, record and replay, and evaluation
 
 - `WYS_TRACE=stderr`: spans for agents, LLM calls, and tool calls. Content is not included by default; `WYS_TRACE_CONTENT=1` includes it. `llm_usage()` returns the usage.

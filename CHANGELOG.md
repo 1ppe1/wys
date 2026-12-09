@@ -2,6 +2,16 @@
 
 この文書の形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に、版は [SemVer](https://semver.org/lang/ja/) の `0.y.z` に従う（ADR-0029）。`0.y` の間は、`y` を上げるときに言語の構文・組み込み・CLI が変わり得る。安定性の段階は [docs/stability.md](docs/stability.md)。
 
+## [Unreleased]
+
+### 変更（破壊的）
+
+- **`wys test` は `WYS_LLM_` で始まる環境変数（プロバイダ・モデル・proxy・記録）を、テストのプロセスに渡さない**（ADR-0033）。テストは常に既定のモックで動き、プロバイダを export したシェルでもネットワークに出ない。`WYS_CAPABILITIES` / `WYS_APPROVAL` / `WYS_AUDIT` / `WYS_TRACE` は渡す。環境のプロバイダでテストを回していた場合は、`wys run` で動かす。
+
+### 追加
+
+- AI SDK のガイドに「テストと本番を 1 つのファイルに書く」（テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない）。
+
 ## [0.1.1] - 2026-11-17
 
 言語・コンパイラ・ランタイムの挙動は変えていない。試す障壁を下げるための版。
