@@ -17,7 +17,7 @@
 | 公開準備（Phase 2 リリース） | **計画承認済み**（[docs/plans/release.md](plans/release.md)、2026-11-11）。名称（新名称で段階改名）・ライセンス（MIT OR Apache-2.0）・版と安定性・配布 0.1.0・利用者向け文書・ベンチの公開・セキュリティ・公開前の点検。ADR-0027〜0030 を起草予定 |
 | 0.1.0 の公開 | **完了**（2026-11-12）。<https://github.com/1ppe1/wys> を公開し、[0.1.0](https://github.com/1ppe1/wys/releases/tag/v0.1.0) を配布した。名称は `wys` のまま（ADR-0027）。ADR-0027〜0030 Accepted |
 | 0.1.x（使ってもらう土台） | **完了**（2026-11-17、[0.1.1](https://github.com/1ppe1/wys/releases/tag/v0.1.1)）。英語の文書、VS Code の拡張、1 コマンドのインストール（`curl \| sh`、Homebrew）、agent の例。言語は変えていない。ADR-0031 / 0032 Accepted |
-| 0.2.0（実際の agent プログラムを書いてテストできる） | **計画承認済み**（[docs/plans/0.2.0.md](plans/0.2.0.md)、2026-12-07）。テストと本番を 1 ファイルに、ファイルからのモックとモデルなしの記録、`read_file` / `env` と Capability、例の書き直し。OpenAI 互換のプロバイダは週 3 に判断。ADR-0033〜0035 を起草予定 |
+| 0.2.0（実際の agent プログラムを書いてテストできる） | **計画承認済み**（[docs/plans/0.2.0.md](plans/0.2.0.md)、2026-12-07）。テストと本番を 1 ファイルに、ファイルからのモックとモデルなしの記録、`read_file` / `env` と Capability、例の書き直し。OpenAI 互換のプロバイダは週 3 に判断。ADR-0033 / 0034 Accepted（2026-12-09）、ADR-0035 は週 3 に起草 |
 
 ## Context
 
