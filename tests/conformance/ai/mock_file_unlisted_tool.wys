@@ -1,0 +1,30 @@
+# mock:<path> の応答の、一覧にないツールの要求も拒否する（ほかのプロバイダと同じ検査。ADR-0033 論点 4 (c)）
+# expect-env: WYS_LLM_PROVIDER=mock:${CASE_DIR}/replies/secret_tool.jsonl
+# expect-stdout: denied
+# expect-stdout: tool_denied secret
+@tool(description="Add.")
+def add(a: int, b: int) -> int uses pure:
+    return a + b
+
+@tool(description="Not for this agent.")
+def secret() -> None uses io:
+    print("ran secret")
+
+@agent(tools=[add], capabilities=["io", "llm"])
+async def planner() -> Result[str, LlmError] uses io, llm:
+    req = LlmRequest(model="", system="", messages=[Message(role="user", content="go")], max_tokens=0)
+    return await llm_generate[str](req)
+
+async def main() -> None uses io, llm:
+    match await planner():
+        case Ok(t):
+            print(t)
+        case Err(e):
+            print(e.kind)
+    for ev in audit_events():
+        match ev.tool:
+            case str():
+                if ev.kind != "llm_called":
+                    print(ev.kind + " " + ev.tool)
+            case None:
+                pass

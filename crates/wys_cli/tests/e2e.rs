@@ -2774,3 +2774,100 @@ fn wys_test_keeps_capability_env() {
         String::from_utf8_lossy(&out.stdout)
     );
 }
+
+/// ADR-0033 論点 3〜5: `mock:<path>` で、実際のモデルなしに記録を作り、`replay:` で同じ出力と監査になる。
+/// 記録のヘッダの `provider` は `mock`（ランタイムの中のモックと同じ値）。
+#[test]
+fn mock_file_record_then_replay() {
+    let ai = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/conformance/ai");
+    let program = format!("{ai}/mock_file_tool_round_trip.wys");
+    let mock = format!("mock:{ai}/replies/tool_round_trip.jsonl");
+    let dir = std::env::temp_dir().join(format!("wys-e2e-mockrec-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let rec = dir.join("r.jsonl");
+    let rec = rec.to_str().unwrap();
+    let recorded = cli_env(
+        &["run", &program],
+        &[
+            ("WYS_LLM_PROVIDER", mock.as_str()),
+            ("WYS_LLM_RECORD", rec),
+            ("WYS_VIRTUAL_TIME", "1"),
+        ],
+    );
+    assert_eq!(
+        recorded.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&recorded.stderr)
+    );
+    let text = std::fs::read_to_string(rec).unwrap();
+    let header: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+    assert_eq!(header["provider"], "mock", "{text}");
+    // 応答の `latency_ms` は応答から外し、交換の `latency_ms` に入る
+    let first: serde_json::Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(first["latency_ms"], 10, "{text}");
+    assert!(first["reply"].get("latency_ms").is_none(), "{text}");
+    let replay = format!("replay:{rec}");
+    let replayed = cli_env(
+        &["run", &program],
+        &[
+            ("WYS_LLM_PROVIDER", replay.as_str()),
+            ("WYS_VIRTUAL_TIME", "1"),
+        ],
+    );
+    assert_eq!(
+        replayed.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&replayed.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&replayed.stdout),
+        String::from_utf8_lossy(&recorded.stdout)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ADR-0033 論点 4 (d): 読めないファイルの文言と、記録の先が応答のファイルと同じときの拒否。
+#[test]
+fn mock_file_errors_name_the_cause() {
+    let src = "def request() -> LlmRequest uses pure:\n    return LlmRequest(model=\"\", system=\"\", messages=[Message(role=\"user\", content=\"a\")], max_tokens=0)\n\nasync def main() -> None uses io, llm:\n    match await llm_generate[str](request()):\n        case Ok(t):\n            print(t)\n        case Err(e):\n            print(e.kind + \": \" + e.message)\n";
+    let path = scratch("mock_file_errors", src);
+    let out = cli_env(
+        &["run", path.to_str().unwrap()],
+        &[("WYS_LLM_PROVIDER", "mock:/nonexistent/replies.jsonl")],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.starts_with("provider: cannot read the mock replies /nonexistent/replies.jsonl: "),
+        "{stdout}"
+    );
+    let replies = path.with_file_name("mock_file_errors_replies.jsonl");
+    std::fs::write(&replies, "{\"text\": \"hi\"}\n").unwrap();
+    let replies = replies.to_str().unwrap();
+    let out = cli_env(
+        &["run", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", &format!("mock:{replies}")),
+            ("WYS_LLM_RECORD", replies),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        stdout,
+        "provider: the recording path is also the mock replies\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(replies).unwrap(),
+        "{\"text\": \"hi\"}\n"
+    );
+    let out = cli_env(
+        &["run", path.to_str().unwrap()],
+        &[("WYS_LLM_PROVIDER", "nope")],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("(use anthropic, cmd:<path>, mock:<path> or replay:<path>)"),
+        "{stdout}"
+    );
+}

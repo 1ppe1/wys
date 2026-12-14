@@ -1,0 +1,4 @@
+{"text": "", "tool_calls": [{"id": "t1", "name": "tick", "args": {}}], "usage": {"input_tokens": 1, "output_tokens": 1}}
+{"text": "", "tool_calls": [{"id": "t2", "name": "tick", "args": {}}], "usage": {"input_tokens": 1, "output_tokens": 1}}
+{"text": "", "tool_calls": [{"id": "t3", "name": "tick", "args": {}}], "usage": {"input_tokens": 1, "output_tokens": 1}, "latency_ms": 60}
+{"text": "", "tool_calls": [{"id": "t4", "name": "tick", "args": {}}], "usage": {"input_tokens": 1, "output_tokens": 1}, "latency_ms": 60}

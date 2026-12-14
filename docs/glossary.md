@@ -26,7 +26,7 @@
 | 予算（Budget） | タイムアウト、実行回数、トークン数、費用の上限 | AI-006 |
 | トレース | モデル呼び出し、ツール実行、使用量、失敗の記録。M6 では `WYS_TRACE=<path>\|stderr` にスパンと監査イベントを JSON 行で出す（監査とは別の流れ。本文は `WYS_TRACE_CONTENT=1` のときだけ）。プログラムからは `llm_usage()` で集計を読む | AI-007, NFR-003, ADR-0025 |
 | スパン | トレースの 1 区間（`agent` / `llm_call` / `tool_call`）。終わったときに 1 行出し、`parent` で入れ子をたどる | ADR-0025 論点 2 |
-| モック / 再生 | モデル応答を差し替える / 記録済み応答を再利用して、外部呼び出しなしでテストすること。M6 では `WYS_LLM_RECORD=<path>` で記録し、`WYS_LLM_PROVIDER=replay:<path>` で再生する | AI-008, AC-009, ADR-0025 |
+| モック / 再生 | モデル応答を差し替える / 記録済み応答を再利用して、外部呼び出しなしでテストすること。M6 では `WYS_LLM_RECORD=<path>` で記録し、`WYS_LLM_PROVIDER=replay:<path>` で再生する。`WYS_LLM_PROVIDER=mock:<path>` は応答の JSON 行のファイルを順に返すモック（モデルなしに記録を作れる） | AI-008, AC-009, ADR-0025, ADR-0033 |
 | 記録 | 要求と応答の対を JSON 行で並べたファイル（先頭にヘッダ）。どのプロバイダでも作れ、本文を含む（API キーは含まない） | ADR-0025 論点 6 |
 | 指紋（要求の） | 再生で記録と突き合わせる、要求から `v` と `timeout_ms` を除いたもの。n 回目の呼び出しは n 回目の記録と、指紋が一致しなければ `Err(kind="replay")` | ADR-0025 論点 7・8 |
 | 評価ケース | ディレクトリ `<name>/` の `case.wys`（`test_*` 関数が agent や `llm_generate` を呼び、`assert` で判定する）と、テスト関数ごとの記録 `recordings/<test>.jsonl`。`wys eval` が再生で実行し、成功率と使用量をまとめる | AI-008, ADR-0025 論点 11 |

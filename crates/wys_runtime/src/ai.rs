@@ -239,6 +239,15 @@ struct Replay {
     failed: Option<String>,
 }
 
+/// ファイルのモック（`WYS_LLM_PROVIDER=mock:<path>`、ADR-0033 論点 3・4）。最初の呼び出しでファイルを全部読み、
+/// 空の行を除いた n 行目を n 回目の呼び出しに返す。行の解釈は返すときに行う（壊れた行は、その呼び出しの失敗）
+struct MockFile {
+    lines: Vec<String>,
+    next: usize,
+    /// ファイルが読めなかった（以後の呼び出しも同じ失敗を返す）
+    failed: Option<String>,
+}
+
 /// 記録の 1 行（要求、応答、待ち時間）
 struct Exchange {
     request: serde_json::Value,
@@ -279,6 +288,7 @@ struct State {
     /// 直前の応答の費用（トレースの `llm_call` のスパン用）
     last_cost: Option<f64>,
     replay: Option<Replay>,
+    mock_file: Option<MockFile>,
     record: Record,
 }
 
@@ -344,6 +354,7 @@ impl State {
             trace: Trace::from_env(),
             last_cost: None,
             replay: None,
+            mock_file: None,
             record: Record::default(),
         }
     }
@@ -831,6 +842,68 @@ fn replay_source() -> Option<String> {
         .and_then(|v| v.strip_prefix("replay:").map(str::to_string))
 }
 
+/// `WYS_LLM_PROVIDER=mock:<path>` の `<path>`
+fn mock_file_source() -> Option<String> {
+    std::env::var("WYS_LLM_PROVIDER")
+        .ok()
+        .and_then(|v| v.strip_prefix("mock:").map(str::to_string))
+}
+
+/// ファイルのモックを読む（最初の呼び出しで 1 回）。読めなければ失敗（`kind="provider"`）
+fn mock_file_load(s: &mut State) -> Result<(), String> {
+    if let Some(m) = &s.mock_file {
+        return m.failed.clone().map_or(Ok(()), Err);
+    }
+    let path = mock_file_source().unwrap_or_default();
+    let loaded = std::fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read the mock replies {path}: {e}"));
+    let (lines, failed) = match loaded {
+        Ok(text) => (
+            text.lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(str::to_string)
+                .collect(),
+            None,
+        ),
+        Err(m) => (Vec::new(), Some(m)),
+    };
+    s.mock_file = Some(MockFile {
+        lines,
+        next: 0,
+        failed: failed.clone(),
+    });
+    failed.map_or(Ok(()), Err)
+}
+
+/// ファイルのモックの次の応答。尽きたら `None`。`latency_ms`（任意、0〜1 日に丸める）は応答から外して返す。
+/// 1 行が 16 MiB を超える、JSON でない行は、届いた壊れた応答として扱う（`cmd:` と同じ。`kind="provider"`）
+fn mock_file_next(s: &mut State) -> Option<(Outcome, i64)> {
+    let m = s.mock_file.as_mut().expect("loaded before");
+    let line = m.lines.get(m.next)?;
+    let n = m.next + 1;
+    m.next += 1;
+    if line.len() as u64 > MAX_REPLY_LINE {
+        let why = format!("mock reply {n} is longer than 16 MiB");
+        return Some((Outcome::Malformed(String::new(), why), 0));
+    }
+    match serde_json::from_str::<serde_json::Value>(line) {
+        Err(e) => Some((
+            Outcome::Malformed(
+                line.clone(),
+                format!("mock reply {n}: {}", malformed_message(&e)),
+            ),
+            0,
+        )),
+        Ok(mut v) => {
+            let latency = match v.as_object_mut().and_then(|o| o.remove("latency_ms")) {
+                Some(l) => l.as_i64().unwrap_or(0).clamp(0, MAX_LATENCY_MS),
+                None => 0,
+            };
+            Some((Outcome::Line(v), latency))
+        }
+    }
+}
+
 /// 再生のファイルを読む（最初の呼び出しで 1 回）。形が違えば失敗
 fn replay_load(s: &mut State) -> Result<(), String> {
     if s.replay.is_some() {
@@ -1007,13 +1080,19 @@ fn record_prepare(s: &mut State) -> Result<(), String> {
         return Ok(());
     }
     let result = (|| -> Result<std::fs::File, String> {
-        if let Some(src) = replay_source() {
+        // 記録は作り直すので、読む側のファイル（再生の記録、ファイルのモック）と同じなら書かない
+        let sources = [
+            (replay_source(), "the replay source"),
+            (mock_file_source(), "the mock replies"),
+        ];
+        for (src, what) in sources {
+            let Some(src) = src else { continue };
             let same = match (std::fs::canonicalize(&src), std::fs::canonicalize(&path)) {
                 (Ok(a), Ok(b)) => a == b,
                 _ => src == path,
             };
             if same {
-                return Err("the recording path is also the replay source".into());
+                return Err(format!("the recording path is also {what}"));
             }
         }
         // 記録は作り直す: 既にあるファイルやシンボリックリンクは外し（リンクの先は消さない）、新しいファイルを
@@ -1068,6 +1147,8 @@ fn provider_kind() -> &'static str {
         "anthropic" => "anthropic",
         v if v.starts_with("cmd:") => "cmd",
         v if v.starts_with("replay:") => "replay",
+        // ファイルのモックは、ランタイムの中のモックと同じ値（実際のモデルの出力と取り違えないように。ADR-0033 論点 4 (e)）
+        v if v.starts_with("mock:") => "mock",
         _ => "unknown",
     }
 }
@@ -1109,6 +1190,10 @@ fn provider_step_inner(s: &mut State, call: &Call) -> Result<Reply, *mut Header>
     if replaying && let Err(m) = replay_load(s) {
         return Err(fail(s, "replay", m));
     }
+    let mocking_from_file = mock_file_source().is_some();
+    if mocking_from_file && let Err(m) = mock_file_load(s) {
+        return Err(fail(s, "provider", m));
+    }
     if let Err(m) = record_prepare(s) {
         return Err(fail(s, "provider", m));
     }
@@ -1117,6 +1202,19 @@ fn provider_step_inner(s: &mut State, call: &Call) -> Result<Reply, *mut Header>
         let (outcome, latency) = match replay_next(s, &request) {
             Ok(x) => x,
             Err(m) => return Err(fail(s, "replay", m)),
+        };
+        if let Err(m) = record_write(s, &request, &outcome, latency) {
+            return Err(fail(s, "provider", m));
+        }
+        accept(s, outcome, latency)?
+    } else if mocking_from_file {
+        let Some((outcome, latency)) = mock_file_next(s) else {
+            let n = s.mock_file.as_ref().map_or(0, |m| m.lines.len());
+            return Err(fail(
+                s,
+                "mock_exhausted",
+                format!("mock replies exhausted after {n} replies"),
+            ));
         };
         if let Err(m) = record_write(s, &request, &outcome, latency) {
             return Err(fail(s, "provider", m));
@@ -1360,7 +1458,7 @@ fn exchange(
             (path.to_string(), &[])
         } else {
             s.provider = Provider::Broken(format!(
-                "unknown WYS_LLM_PROVIDER value `{setting}` (use anthropic, cmd:<path> or replay:<path>)"
+                "unknown WYS_LLM_PROVIDER value `{setting}` (use anthropic, cmd:<path>, mock:<path> or replay:<path>)"
             ));
             return exchange(s, line);
         };

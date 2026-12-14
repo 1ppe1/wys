@@ -62,7 +62,7 @@ AI SDK の型（`LlmRequest`、`Message`、`LlmError`、`SchemaError`、`AuditEv
 
 | 変数 | 内容 |
 |---|---|
-| `WYS_LLM_PROVIDER` | 未設定 = モック / `anthropic` / `cmd:<path>` / `replay:<path>` |
+| `WYS_LLM_PROVIDER` | 未設定 = モック / `anthropic` / `cmd:<path>` / `replay:<path>` / `mock:<path>`（応答のファイル。ADR-0033） |
 | `WYS_LLM_MODEL`、`WYS_LLM_PROXY` | 既定のモデル、proxy（`wys` の実行ファイル）の場所 |
 | `WYS_CAPABILITIES` | 実行時の Capability を縮める（例 `io,llm`） |
 | `WYS_APPROVAL` | `deny`（既定）/ `allow` / `prompt` |

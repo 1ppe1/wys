@@ -23,7 +23,7 @@ What we want to protect:
 - At the root, `WYS_CAPABILITIES` can **only narrow** the runtime capabilities. It cannot widen them; unknown names are ignored, and an empty value removes all of them. Entering an `@agent` takes the **intersection** with the enclosing set.
 - Before a tool runs, the runtime checks, in this order: the tool list, capabilities (the tool's `uses` ⊆ the agent's capabilities), budgets, and approval.
 - The entry points check again at run time: `llm_generate`, the Python entry points (`py_import` / `getattr` / `call`), and `exit`. A denial is recorded as the audit event `capability_denied`.
-- A child task created with `spawn` inherits the agent context of its parent. In replay (`replay:`), tools go through the same checks and actually run.
+- A child task created with `spawn` inherits the agent context of its parent. In replay (`replay:`) and with the file mock (`mock:`), tools go through the same checks and actually run.
 - Static checks (ADR-0014 / ADR-0024): `uses` is required on a `@tool`, and E1102 checks that the body (including inferred effects) fits the declaration. Also checked: the `uses` of an `@agent` ⊆ its `capabilities` (E1405), `capabilities` ⊆ its own `uses` (E1406), tools with the same name (E1404), and negative budgets (E1402).
 
 ### 2.2 Tool arguments and JSON (AI-002)
