@@ -430,7 +430,7 @@ ADR-0023 論点 1〜6 のとおりに実装した。仕様の解釈として決�
 
 `WYS_LLM_PROVIDER=mock:<path>`（ADR-0033 論点 3〜5）: `<path>` は応答の JSON 行のファイル（8.2 の応答の 1 行と同じ形）。最初の呼び出しでファイルを全部読み、空の行を除いた n 行目を n 回目の呼び出しに返す。要求とは照らし合わせない。各行の任意の `latency_ms`（整数、なければ 0、0〜1 日に丸める）は応答から外し、経過時間と記録の `latency_ms` に入れる（待たない）。応答はほかのプロバイダと同じ検査を通る（ツールの一覧 → Capability → 予算 → 承認、出力のスキーマ、`usage`）。`llm_mock_push` は実行時エラー（101）。
 
-- 失敗: ファイルが読めない `cannot read the mock replies <path>: ...`、JSON でない行 `mock reply N: malformed provider response: ...`、16 MiB を超える行 `mock reply N is longer than 16 MiB`（以上 `kind="provider"`、壊れた行は届いた応答として回数を数える）、尽きた `mock replies exhausted after N replies`（`kind="mock_exhausted"`）。記録の先が応答のファイルと同じなら `the recording path is also the mock replies`（`kind="provider"`）。
+- 失敗: ファイルが読めない `cannot read the mock replies <path>: ...`、JSON でない行 `malformed provider response: ...`（届いた応答として回数を数え、記録は `malformed`）、16 MiB を超える行 `mock reply N is longer than 16 MiB`（届かなかった応答として回数を数えず、記録は `transport`）（以上 `kind="provider"`。どちらも `cmd:` と同じ扱いで、記録して再生しても文言は変わらない）、尽きた `mock replies exhausted after N replies`（`kind="mock_exhausted"`）。記録の先が応答のファイルと同じなら `the recording path is also the mock replies`（`kind="provider"`）。
 - 記録のヘッダの `provider` は `mock`（ランタイムの中のモックと同じ値。実際のモデルの出力と取り違えないように）。
 - モデルなしの記録: `WYS_LLM_RECORD=r.jsonl WYS_LLM_PROVIDER=mock:replies.jsonl wys run p.wys`。`wys eval --record` でも使えるが、ケースのすべてのテストが同じファイルを 1 行目から読む（テストごとに別のプロセス）。
 

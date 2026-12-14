@@ -876,24 +876,21 @@ fn mock_file_load(s: &mut State) -> Result<(), String> {
 }
 
 /// ファイルのモックの次の応答。尽きたら `None`。`latency_ms`（任意、0〜1 日に丸める）は応答から外して返す。
-/// 1 行が 16 MiB を超える、JSON でない行は、届いた壊れた応答として扱う（`cmd:` と同じ。`kind="provider"`）
+/// `cmd:` と同じ扱いにする（記録して再生しても文言が変わらないように。Codex のレビュー）: JSON でない行は
+/// 届いた壊れた応答（記録は行そのもの、文言は再生で作り直せる）、16 MiB を超える行は届かなかった応答（記録は文言）
 fn mock_file_next(s: &mut State) -> Option<(Outcome, i64)> {
     let m = s.mock_file.as_mut().expect("loaded before");
     let line = m.lines.get(m.next)?;
     let n = m.next + 1;
     m.next += 1;
     if line.len() as u64 > MAX_REPLY_LINE {
-        let why = format!("mock reply {n} is longer than 16 MiB");
-        return Some((Outcome::Malformed(String::new(), why), 0));
+        return Some((
+            Outcome::Transport(format!("mock reply {n} is longer than 16 MiB")),
+            0,
+        ));
     }
     match serde_json::from_str::<serde_json::Value>(line) {
-        Err(e) => Some((
-            Outcome::Malformed(
-                line.clone(),
-                format!("mock reply {n}: {}", malformed_message(&e)),
-            ),
-            0,
-        )),
+        Err(e) => Some((Outcome::Malformed(line.clone(), malformed_message(&e)), 0)),
         Ok(mut v) => {
             let latency = match v.as_object_mut().and_then(|o| o.remove("latency_ms")) {
                 Some(l) => l.as_i64().unwrap_or(0).clamp(0, MAX_LATENCY_MS),

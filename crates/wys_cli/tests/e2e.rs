@@ -2871,3 +2871,48 @@ fn mock_file_errors_name_the_cause() {
         "{stdout}"
     );
 }
+
+/// `mock:` の壊れた行と 16 MiB を超える行の失敗の文言は、記録して再生しても変わらない（Codex のレビュー）。
+#[test]
+fn mock_file_failures_survive_record_and_replay() {
+    let src = "def request() -> LlmRequest uses pure:\n    return LlmRequest(model=\"\", system=\"\", messages=[Message(role=\"user\", content=\"a\")], max_tokens=0)\n\nasync def main() -> None uses io, llm:\n    match await llm_generate[str](request()):\n        case Ok(t):\n            print(t)\n        case Err(e):\n            print(e.kind + \": \" + e.message)\n";
+    let path = scratch("mock_file_round_trip_failures", src);
+    let dir = path.parent().unwrap();
+    let big = format!("{{\"text\": \"{}\"}}\n", "x".repeat(16 << 20));
+    for (name, replies, expected) in [
+        (
+            "malformed",
+            "not json\n".to_string(),
+            "provider: malformed provider response: ",
+        ),
+        (
+            "oversized",
+            big,
+            "provider: mock reply 1 is longer than 16 MiB\n",
+        ),
+    ] {
+        let replies_path = dir.join(format!("mock_rt_{name}.jsonl"));
+        std::fs::write(&replies_path, replies).unwrap();
+        let rec = dir.join(format!("mock_rt_{name}_rec.jsonl"));
+        let mock = format!("mock:{}", replies_path.display());
+        let recorded = cli_env(
+            &["run", path.to_str().unwrap()],
+            &[
+                ("WYS_LLM_PROVIDER", mock.as_str()),
+                ("WYS_LLM_RECORD", rec.to_str().unwrap()),
+            ],
+        );
+        let recorded = String::from_utf8_lossy(&recorded.stdout).into_owned();
+        assert!(recorded.starts_with(expected), "{name}: {recorded}");
+        let replay = format!("replay:{}", rec.display());
+        let replayed = cli_env(
+            &["run", path.to_str().unwrap()],
+            &[("WYS_LLM_PROVIDER", replay.as_str())],
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&replayed.stdout),
+            recorded,
+            "{name}"
+        );
+    }
+}
