@@ -1376,7 +1376,7 @@ async def main() -> None uses io, llm:
         ),
         (
             "openai",
-            "provider: unknown WYS_LLM_PROVIDER value `openai` (use anthropic, cmd:<path> or replay:<path>)",
+            "provider: unknown WYS_LLM_PROVIDER value `openai` (use anthropic, cmd:<path>, mock:<path> or replay:<path>)",
         ),
         // 実行できないファイル（起動の前に確かめる。エミュレーションの下でも同じ結果になる）
         (
