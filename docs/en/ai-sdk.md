@@ -1,6 +1,6 @@
 # AI SDK
 
-> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `cdfcc83`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `cbb0887`. The Japanese document is the source of truth (ADR-0031).
 
 The AI features of `wys` are written with standard functions and decorators (`@tool` / `@agent`), not with dedicated syntax (ADR-0022). LLM output and tool results are not trusted, and capabilities, approvals, and budgets are **enforced by the runtime**, not by instructions in a prompt. The design is described in `docs/design/ai-sdk.md` (Japanese), and the scope of the guarantees in [Security](security.md).
 
@@ -113,6 +113,15 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<model name> wys run program.wys
 ```
 
 Setting a real provider for a program that uses `llm_mock_push` is a runtime error, so that tests and production are not mixed. Real providers cost money.
+
+### Tests and production in one file
+
+Push the test responses with `llm_mock_push` inside `test_*` functions, not in `main` (ADR-0033). `wys test` runs each test function in its own process and does not call `main`, so the same file works both ways:
+
+- `wys test program.wys`: the default mock, returning the responses that `test_*` pushed.
+- `wys run program.wys`: the provider from the environment (`anthropic`, `replay:`, and so on). `main` contains only the production path.
+
+`wys test` does not pass variables starting with `WYS_LLM_` (provider, model, proxy, recording) to the test processes. Even in a shell that exports a provider, tests do not touch the network and their results do not change. `WYS_CAPABILITIES`, `WYS_APPROVAL` and the like are passed through, so tests can check the capability and approval paths. See `examples/agents/` for examples.
 
 ## 4. Tracing, record and replay, and evaluation
 

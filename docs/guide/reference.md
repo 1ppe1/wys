@@ -9,7 +9,7 @@
 | `wys check [--format text\|json] <file>` | 型を検査して診断を出す。`json` は機械向け（`docs/spec/diagnostics-schema.json`） |
 | `wys build <file> [-o <out>] [--release]` | Native の実行ファイルを作る（`--release` で -O2） |
 | `wys run <file> [-- <args>...]` | ビルドして実行する |
-| `wys test <file>` | `test_` で始まる関数を 1 つずつ別のプロセスで実行する |
+| `wys test <file>` | `test_` で始まる関数を 1 つずつ別のプロセスで実行する。`WYS_LLM_` で始まる変数は渡さない（既定のモックで動く。ADR-0033） |
 | `wys fmt [--check] <file>` | 整形する |
 | `wys explain <file \| CODE>` | 型・絞り込み・参照カウントの操作の理由（JSON）か、エラーコードの説明 |
 | `wys eval [--record] [--format text\|json] <dir>...` | AI の評価ケースを記録の再生で実行し、成功率を出す |

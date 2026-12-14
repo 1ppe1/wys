@@ -292,10 +292,21 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
 }
 
 /// テストを1件ずつ別のプロセスで実行する（1件の失敗で、ほかのテストが止まらないように）。
+/// プロバイダ・モデル・proxy・記録（`WYS_LLM_` で始まる変数）は子プロセスに渡さない。テストは常に
+/// 既定のモックで動き、開発者のシェルの設定で結果が変わらない。`WYS_CAPABILITIES` / `WYS_APPROVAL` /
+/// `WYS_AUDIT` / `WYS_TRACE` などは残す（権限や承認の経路をテストで確かめられるように。ADR-0033 論点 2）。
 fn run_tests(exe: &Path, tests: &[String]) -> Result<ExitCode, String> {
+    let llm_env: Vec<std::ffi::OsString> = std::env::vars_os()
+        .map(|(k, _)| k)
+        .filter(|k| k.to_str().is_some_and(|k| k.starts_with("WYS_LLM_")))
+        .collect();
     let mut failed = Vec::new();
     for (i, name) in tests.iter().enumerate() {
-        let out = std::process::Command::new(exe)
+        let mut cmd = std::process::Command::new(exe);
+        for k in &llm_env {
+            cmd.env_remove(k);
+        }
+        let out = cmd
             .env("WYS_TEST_INDEX", i.to_string())
             .output()
             .map_err(|e| format!("cannot run the tests: {e}"))?;

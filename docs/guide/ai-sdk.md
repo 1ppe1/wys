@@ -112,6 +112,15 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> wys run program.wys
 
 `llm_mock_push` を使うプログラムに実プロバイダを設定すると実行時エラーになる（テストと本番を混ぜない）。費用がかかる。
 
+### テストと本番を 1 つのファイルに書く
+
+テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない（ADR-0033）。`wys test` はテスト関数を 1 つずつ別のプロセスで動かし、`main` を呼ばないので、同じファイルが次の両方で動く。
+
+- `wys test program.wys`: 既定のモック。`test_*` が積んだ応答を返す。
+- `wys run program.wys`: 環境のプロバイダ（`anthropic`・`replay:` など）。`main` は本番の経路だけを書く。
+
+`wys test` は `WYS_LLM_` で始まる変数（プロバイダ・モデル・proxy・記録）を子プロセスに渡さない。プロバイダを export したシェルでも、テストはネットワークに出ず、結果も変わらない。`WYS_CAPABILITIES` と `WYS_APPROVAL` などは渡すので、権限や承認の経路はテストで確かめられる。書き方の例は `examples/agents/` にある。
+
 ## 4. トレース・記録と再生・評価
 
 - `WYS_TRACE=stderr`: agent・LLM の呼び出し・ツールの呼び出しのスパン（本文は既定で含めない。`WYS_TRACE_CONTENT=1` で含める）。`llm_usage()` で使用量を読める。

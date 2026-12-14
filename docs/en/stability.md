@@ -1,6 +1,6 @@
 # Stability and compatibility
 
-> This is a translation of [docs/stability.md](../stability.md) as of commit `cdfcc83`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/stability.md](../stability.md) as of commit `cbb0887`. The Japanese document is the source of truth (ADR-0031).
 
 This document describes how `wys` is versioned, what is kept stable and how far, the supported platforms, the support period, and how failures behave (NFR-006 / NFR-007 / NFR-008; decided in ADR-0029).
 
@@ -71,6 +71,7 @@ The behavior described here collects what the individual ADRs decided.
   - `provider`: a failure communicating with the provider, an invalid response, a truncated response (`max_tokens`), and so on.
   - `mock_exhausted` / `replay`: the mock responses for a test ran out, or a replay did not match the request.
 - Calling the test-only `llm_mock_push` with a real provider or a replay configured is a runtime error (101), so that a test setup cannot turn into a production call.
+- `wys test` does not pass variables starting with `WYS_LLM_` to the test processes (since 0.2.0; ADR-0033). Tests always run with the default mock.
 - When the approver denies a call, execution is not aborted: `denied by approver` is returned to the LLM as the tool result, and it continues.
 - **Timeouts are checked at call boundaries**: before an LLM call, right after a response is received, and before a tool runs. A running tool or an HTTP exchange is not interrupted. A response that arrives after the deadline is not accepted, and the tools it requested are not called.
 - An `Err` returned by a tool is passed to the LLM as an error. The program does not stop.

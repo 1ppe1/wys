@@ -2687,3 +2687,90 @@ fn agent_example_budget_stops_the_agent() {
         "stopped: budget\n0 llm_called\n1 tool_called lookup\n2 llm_called\n3 tool_called lookup\n4 llm_called\n5 budget_exceeded lookup\n"
     );
 }
+
+/// ADR-0033 論点 1 の書き方: テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない。
+/// 同じ 1 つのファイルが、`wys test`（既定のモック）と `wys run`（`replay:`）の両方で動く。
+const BUDGET_TEST: &str = "
+async def test_researcher_answers() -> None uses llm:
+    llm_mock_push(MockResponse(text=\"{\\\"city\\\": \\\"Springfield\\\", \\\"population\\\": 1}\", tool_calls=[], input_tokens=1, output_tokens=1, latency_ms=0))
+    match await researcher(\"q\"):
+        case Ok(a):
+            assert(a.city == \"Springfield\")
+        case Err(e):
+            assert(False)
+";
+
+fn budget_with_test() -> (PathBuf, String) {
+    let dir = format!(
+        "{}/../../examples/agents/budget",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let src = std::fs::read_to_string(format!("{dir}/main.wys")).unwrap() + BUDGET_TEST;
+    (
+        scratch("budget_with_test", &src),
+        format!("replay:{dir}/recording.jsonl"),
+    )
+}
+
+#[test]
+fn one_file_tests_with_mock_and_runs_with_replay() {
+    let (path, replay) = budget_with_test();
+    let out = cli_env(
+        &["test", path.to_str().unwrap()],
+        &[("WYS_VIRTUAL_TIME", "1")],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(
+        stdout.contains("test_researcher_answers ... ok"),
+        "{stdout}"
+    );
+    let out = cli_env(
+        &["run", path.to_str().unwrap()],
+        &[("WYS_LLM_PROVIDER", &replay), ("WYS_VIRTUAL_TIME", "1")],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(stdout.starts_with("stopped: budget\n"), "{stdout}");
+}
+
+/// ADR-0033 論点 2: `wys test` は `WYS_LLM_*` を子プロセスに渡さない（開発者のシェルの設定で結果が変わらない）。
+#[test]
+fn wys_test_ignores_provider_env() {
+    let (path, _) = budget_with_test();
+    let out = cli_env(
+        &["test", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", "cmd:/nonexistent"),
+            ("WYS_LLM_MODEL", "x"),
+            ("WYS_LLM_RECORD", "/nonexistent/r.jsonl"),
+            ("WYS_VIRTUAL_TIME", "1"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(
+        stdout.contains("test_researcher_answers ... ok"),
+        "{stdout}"
+    );
+}
+
+/// ADR-0033 論点 2: `WYS_CAPABILITIES` などの AI Runtime の変数は、`wys test` でも残る（権限の経路をテストで確かめられる）。
+#[test]
+fn wys_test_keeps_capability_env() {
+    let src = "async def test_llm_is_denied() -> None uses llm:\n    llm_mock_push(MockResponse(text=\"hi\", tool_calls=[], input_tokens=1, output_tokens=1, latency_ms=0))\n    req = LlmRequest(model=\"\", system=\"\", messages=[Message(role=\"user\", content=\"hi\")], max_tokens=0)\n    match await llm_generate[str](req):\n        case Ok(t):\n            assert(False)\n        case Err(e):\n            assert(e.kind == \"denied\")\n";
+    let path = scratch("wys_test_caps", src);
+    let out = cli_env(
+        &["test", path.to_str().unwrap()],
+        &[("WYS_CAPABILITIES", "io")],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    let out = cli(&["test", path.to_str().unwrap()]);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
