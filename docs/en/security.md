@@ -1,6 +1,6 @@
 # Security: guarantees, non-guarantees, and the threat model
 
-> This is a translation of [docs/security.md](../security.md) as of commit `fc69690`. The Japanese document is the source of truth (ADR-0031). References such as `#144` are issue numbers in the private repository that was used for development; they do not correspond to issues in this repository.
+> This is a translation of [docs/security.md](../security.md) as of commit `2856769`. The Japanese document is the source of truth (ADR-0031). References such as `#144` are issue numbers in the private repository that was used for development; they do not correspond to issues in this repository.
 
 This document describes **what the `wys` compiler, runtime, LLM proxy, and language server guarantee, and what they do not** (NFR-001 / NFR-005, AC-007). How and what to report as a vulnerability is in ADR-0028 and [SECURITY.md](../../SECURITY.md). This document is based on the security review done before the release (task T11 in `docs/plans/release.md`, 2026-11-11, by Fable).
 
