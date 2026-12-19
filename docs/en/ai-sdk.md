@@ -1,6 +1,6 @@
 # AI SDK
 
-> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `fc69690`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `2856769`. The Japanese document is the source of truth (ADR-0031).
 
 The AI features of `wys` are written with standard functions and decorators (`@tool` / `@agent`), not with dedicated syntax (ADR-0022). LLM output and tool results are not trusted, and capabilities, approvals, and budgets are **enforced by the runtime**, not by instructions in a prompt. The design is described in `docs/design/ai-sdk.md` (Japanese), and the scope of the guarantees in [Security](security.md).
 
@@ -101,7 +101,7 @@ In this example:
 | Mechanism | How to write it | Enforcement |
 |---|---|---|
 | Effect | `uses io, llm` on a function (required on tools) | Compile time (E1102 and others). Inferred for functions without an annotation (ADR-0024) |
-| Capability | `@agent(capabilities=["io", "llm"])`, narrowed at deployment with `WYS_CAPABILITIES` | Run time (`llm` / `python` / `exit`. `io` is checked statically only) |
+| Capability | `@agent(capabilities=["io", "llm"])`, narrowed at deployment with `WYS_CAPABILITIES` | Run time (`llm` / `python` / `exit` / `fs` / `env`. `io` is checked statically only). The default for an agent is `io, llm` |
 | Approval | `@tool(approval="required")` and `WYS_APPROVAL` | Run time. Denied by default |
 | Budget | `@agent(max_llm_calls=, max_tool_calls=, max_tokens=, timeout_ms=, max_cost_usd=)` | Run time. Exceeding it gives `Err(kind="budget")` / `Err(kind="timeout")` |
 

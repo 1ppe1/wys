@@ -55,8 +55,10 @@
 | `llm_usage()`、`audit_events()` | 使用量、監査イベント | なし |
 | `llm_mock_push(resp)` | モックの応答を積む（テスト用） | なし |
 | `py_import(name)`、`py_value(x)` | Python との連携 | `python` |
+| `read_file(path)` | `Result[str, IoError]`。UTF-8 のファイル（16 MiB まで）を読む。`IoError.kind` は `not_found` / `permission` / `invalid_utf8` / `too_large` / `denied` / `other`（ADR-0034） | `fs` |
+| `env(name)` | `str \| None`。環境変数を読む（`ANTHROPIC_API_KEY` は常に `None`）。Capability `env` がなければ実行時エラー（ADR-0034） | `env` |
 
-AI SDK の型（`LlmRequest`、`Message`、`LlmError`、`SchemaError`、`AuditEvent`、`MockResponse` など）は `docs/design/ai-sdk.md` 2 章。
+AI SDK の型（`LlmRequest`、`Message`、`LlmError`、`IoError`（`LlmError` と同じフィールドの `{kind, message}`。表示の名前は `LlmError`）、`SchemaError`、`AuditEvent`、`MockResponse` など）は `docs/design/ai-sdk.md` 2 章。
 
 ## 4. 環境変数
 

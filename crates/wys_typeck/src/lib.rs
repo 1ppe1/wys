@@ -504,6 +504,16 @@ impl Types {
         )
     }
 
+    /// `read_file` の失敗を表す組み込みのレコード `IoError`（ADR-0034 論点 7）。フィールドが `LlmError` と同じなので、
+    /// 構造的なレコードとして同じ型になる（表示の名前は先に登録した `LlmError`）。
+    pub fn io_error(&mut self) -> Ty {
+        self.record_named(
+            vec![("kind".into(), Ty::Str), ("message".into(), Ty::Str)],
+            Some("IoError".into()),
+            vec![],
+        )
+    }
+
     pub fn audit_event(&mut self) -> Ty {
         let tool = self.union([Ty::Str, Ty::None]);
         self.record_named(
@@ -571,6 +581,7 @@ impl Types {
             "LlmUsage" => self.llm_usage(),
             "MockToolCall" => self.mock_tool_call(),
             "MockResponse" => self.mock_response(),
+            "IoError" => self.io_error(),
             _ => return None,
         })
     }
@@ -820,7 +831,7 @@ fn is_async_builtin(name: &str) -> bool {
 }
 
 /// 組み込みのレコードの名前（再定義は E0209。`Name(...)` で作れる）。
-pub const BUILTIN_RECORDS: [&str; 10] = [
+pub const BUILTIN_RECORDS: [&str; 11] = [
     "PyError",
     "JsonError",
     "SchemaError",
@@ -831,6 +842,7 @@ pub const BUILTIN_RECORDS: [&str; 10] = [
     "LlmUsage",
     "MockToolCall",
     "MockResponse",
+    "IoError",
 ];
 
 #[derive(Debug, Clone)]
@@ -924,7 +936,7 @@ impl TypeckResult {
     }
 }
 
-/// Effect（ADR-0014）。Phase 1 は2種類だけ。
+/// Effect（ADR-0014）。`fs` / `env` は ADR-0034 で足した。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Effect {
     /// 外界との入出力（`print`、`arg` / `arg_count`）
@@ -935,10 +947,21 @@ pub enum Effect {
     Python,
     /// LLM の呼び出し（`llm_generate`、ADR-0022 論点 8 / ADR-0023 論点 7）
     Llm,
+    /// ファイルの読み取り（`read_file`、ADR-0034 論点 2）
+    Fs,
+    /// 環境変数の読み取り（`env`、ADR-0034 論点 2）
+    Env,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 4] = [Effect::Io, Effect::Exit, Effect::Python, Effect::Llm];
+    pub const ALL: [Effect; 6] = [
+        Effect::Io,
+        Effect::Exit,
+        Effect::Python,
+        Effect::Llm,
+        Effect::Fs,
+        Effect::Env,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -946,6 +969,8 @@ impl Effect {
             Effect::Exit => "exit",
             Effect::Python => "python",
             Effect::Llm => "llm",
+            Effect::Fs => "fs",
+            Effect::Env => "env",
         }
     }
 
@@ -959,6 +984,8 @@ impl Effect {
             Effect::Exit => 2,
             Effect::Python => 4,
             Effect::Llm => 8,
+            Effect::Fs => 16,
+            Effect::Env => 32,
         }
     }
 }
@@ -1014,6 +1041,8 @@ pub fn builtin_effects(name: &str) -> Option<EffectSet> {
         "exit" => s.insert(Effect::Exit),
         "py_import" | "py_value" => s.insert(Effect::Python),
         "llm_generate" => s.insert(Effect::Llm),
+        "read_file" => s.insert(Effect::Fs),
+        "env" => s.insert(Effect::Env),
         _ if py_method => s.insert(Effect::Python),
         _ => {}
     }
@@ -1809,7 +1838,7 @@ fn check_decorators(cx: &mut Ctx, module: &Module) {
                                 Some(eff) => attr.capabilities.insert(eff),
                                 None => cx.diags.push(
                                     Diagnostic::error("E1101", format!("unknown capability `{n}`"), *sp)
-                                        .with_hint("capabilities are the effect names `io`, `exit`, `python` and `llm` (ADR-0023)"),
+                                        .with_hint("capabilities are the effect names `io`, `exit`, `python`, `llm`, `fs` and `env` (ADR-0023, ADR-0034)"),
                                 ),
                             },
                             AttrElem::Name(_, sp) => bad_arg(cx, "`capabilities` lists effect names as strings, e.g. `[\"io\", \"llm\"]`".into(), *sp),
@@ -1998,7 +2027,7 @@ fn effect_clause(cx: &mut Ctx, c: &EffectClause) -> EffectSet {
             cx.diags.push(
                 Diagnostic::error("E1101", format!("unknown effect `{}`", n.name), n.span)
                     .with_hint(
-                        "the effects are `io`, `exit`, `python` and `llm`; write `uses pure` for none",
+                        "the effects are `io`, `exit`, `python`, `llm`, `fs` and `env`; write `uses pure` for none",
                     ),
             );
         }
@@ -5660,7 +5689,7 @@ impl<'a> FnCk<'a> {
                 return Ty::None;
             }
             "arg_count" | "arg" | "parse_scalar" | "parse_json" | "len" | "float" | "int"
-            | "sleep_ms" => {
+            | "sleep_ms" | "read_file" | "env" => {
                 // 外部入力の入口（ADR-0011）、文字列の長さ（M3 T2b）、数値の変換（ADR-0019 論点 3）
                 let (params, ret): (&[Ty], Ty) = match callee.name.as_str() {
                     "arg_count" => (&[], Ty::Int),
@@ -5675,6 +5704,12 @@ impl<'a> FnCk<'a> {
                         let e = self.cx.types.json_error();
                         (&[Ty::Str], self.cx.types.result(Ty::Unknown, e))
                     }
+                    // ADR-0034 論点 1・6・7
+                    "read_file" => {
+                        let e = self.cx.types.io_error();
+                        (&[Ty::Str], self.cx.types.result(Ty::Str, e))
+                    }
+                    "env" => (&[Ty::Str], self.cx.types.union([Ty::Str, Ty::None])),
                     _ => (&[Ty::Str], Ty::Unknown),
                 };
                 if args.len() != params.len() {

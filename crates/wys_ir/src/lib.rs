@@ -259,6 +259,9 @@ pub enum Effect {
     Python,
     /// LLM の呼び出し（ADR-0022 / 0023）
     Llm,
+    /// ファイルと環境変数の読み取り（ADR-0034）
+    Fs,
+    Env,
 }
 
 impl Effect {
@@ -268,6 +271,8 @@ impl Effect {
             Effect::Exit => "exit",
             Effect::Python => "python",
             Effect::Llm => "llm",
+            Effect::Fs => "fs",
+            Effect::Env => "env",
         }
     }
 }
@@ -444,6 +449,15 @@ pub enum Builtin {
     ToolErr,
     /// トランポリン: 引数が検証を通らなかった（引数は `bool`: 偽なら JSON として壊れていた、真なら型に合わなかった）
     ToolArgsRejected,
+    // ファイルと環境変数（ADR-0034）。`ReadFile` の後は `IoFailed` で確かめ、失敗なら `IoErr*` で理由を読む
+    /// `read_file(path)`: 中身を +1 所有で返す（失敗なら null）。入口で Capability `fs` を検査する
+    ReadFile,
+    IoFailed,
+    IoErrKind,
+    IoErrMessage,
+    /// `env(name)`: 値を +1 所有で返す（なければ null。`EnvFound` で確かめる）。Capability `env` がなければ実行時エラー
+    EnvGet,
+    EnvFound,
 }
 
 impl Builtin {
@@ -515,6 +529,12 @@ impl Builtin {
             Builtin::AgentExit => "agent_exit",
             Builtin::ToolErr => "tool_err",
             Builtin::ToolArgsRejected => "tool_args_rejected",
+            Builtin::ReadFile => "read_file",
+            Builtin::IoFailed => "io_failed",
+            Builtin::IoErrKind => "io_err_kind",
+            Builtin::IoErrMessage => "io_err_message",
+            Builtin::EnvGet => "env_get",
+            Builtin::EnvFound => "env_found",
         }
     }
 
@@ -558,6 +578,10 @@ impl Builtin {
                 | Builtin::LlmSchemaRejected
                 | Builtin::AuditJson
                 | Builtin::UsageJson
+                | Builtin::ReadFile
+                | Builtin::IoErrKind
+                | Builtin::IoErrMessage
+                | Builtin::EnvGet
         )
     }
 
@@ -623,6 +647,10 @@ impl Builtin {
             | Builtin::AgentExit
             | Builtin::ToolErr
             | Builtin::ToolArgsRejected => None,
+            Builtin::ReadFile | Builtin::IoErrKind | Builtin::IoErrMessage | Builtin::EnvGet => {
+                Some(Ty::Str)
+            }
+            Builtin::IoFailed | Builtin::EnvFound => Some(Ty::Bool),
         }
     }
 
@@ -685,6 +713,10 @@ impl Builtin {
             | Builtin::UsageJson => &[],
             Builtin::AgentEnter | Builtin::AgentExit | Builtin::ToolErr => &[],
             Builtin::ToolArgsRejected => &[Ty::Bool],
+            Builtin::ReadFile | Builtin::EnvGet => &[Ty::Str],
+            Builtin::IoFailed | Builtin::IoErrKind | Builtin::IoErrMessage | Builtin::EnvFound => {
+                &[]
+            }
         }
     }
 }

@@ -408,7 +408,9 @@
         "io",
         "exit",
         "python",
-        "llm"
+        "llm",
+        "fs",
+        "env"
       ]
     },
     "effects": {

@@ -99,7 +99,7 @@ async def main() -> None uses io, llm:
 | 仕組み | 書き方 | 強制 |
 |---|---|---|
 | Effect | 関数の `uses io, llm`（ツールは必須） | コンパイル時（E1102 など）。注釈のない関数は推論する（ADR-0024） |
-| Capability | `@agent(capabilities=["io", "llm"])`、配備時に `WYS_CAPABILITIES` で縮める | 実行時（`llm` / `python` / `exit`。`io` は静的な検査だけ） |
+| Capability | `@agent(capabilities=["io", "llm"])`、配備時に `WYS_CAPABILITIES` で縮める | 実行時（`llm` / `python` / `exit` / `fs` / `env`。`io` は静的な検査だけ）。agent の既定は `io, llm` |
 | 承認 | `@tool(approval="required")` と `WYS_APPROVAL` | 実行時。既定は拒否 |
 | 予算 | `@agent(max_llm_calls=, max_tool_calls=, max_tokens=, timeout_ms=, max_cost_usd=)` | 実行時。超えたら `Err(kind="budget")` / `Err(kind="timeout")` |
 

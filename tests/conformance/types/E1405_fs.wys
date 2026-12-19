@@ -1,0 +1,16 @@
+# fs を使うツールを、fs のない agent に渡すと E1405（ADR-0034 論点 2・4。agent の既定は io, llm）
+# expect-error: E1405 11:15
+@tool(description="Read a file.")
+def load(path: str) -> str uses fs:
+    match read_file(path):
+        case Ok(t):
+            return t
+        case Err(e):
+            return e.kind
+
+@agent(tools=[load])
+def a() -> None uses io, llm:
+    pass
+
+def main() -> None:
+    pass

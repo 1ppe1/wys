@@ -2916,3 +2916,43 @@ fn mock_file_failures_survive_record_and_replay() {
         );
     }
 }
+
+/// ADR-0034 論点 8: 16 MiB ちょうどは読め、超えると too_large、書き手のいない FIFO は止まらずに other。
+#[test]
+fn read_file_limits_and_fifo() {
+    let src = "def main() -> None uses io, fs, env:\n    p = env(\"WYS_TEST_PATH\")\n    if p is None:\n        return\n    match read_file(p):\n        case Ok(t):\n            print(len(t))\n        case Err(e):\n            print(e.kind)\n";
+    let path = scratch("read_file_limits", src);
+    let dir = path.parent().unwrap();
+    let exact = dir.join("read_file_exact.txt");
+    std::fs::write(&exact, vec![b'a'; 16 << 20]).unwrap();
+    let big = dir.join("read_file_big.txt");
+    std::fs::write(&big, vec![b'a'; (16 << 20) + 1]).unwrap();
+    let fifo = dir.join("read_file_fifo");
+    let _ = std::fs::remove_file(&fifo);
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for (file, expected) in [
+        (&exact, "16777216\n"),
+        (&big, "too_large\n"),
+        (&fifo, "other\n"),
+    ] {
+        let out = cli_env(
+            &["run", path.to_str().unwrap()],
+            &[("WYS_TEST_PATH", file.to_str().unwrap())],
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            expected,
+            "{}: {}",
+            file.display(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.code(), Some(0), "{}", file.display());
+    }
+    let _ = std::fs::remove_file(&fifo);
+}

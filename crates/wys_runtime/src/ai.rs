@@ -23,7 +23,12 @@ pub const CAP_IO: u64 = 1;
 pub const CAP_EXIT: u64 = 2;
 pub const CAP_PYTHON: u64 = 4;
 pub const CAP_LLM: u64 = 8;
-const CAP_ALL: u64 = CAP_IO | CAP_EXIT | CAP_PYTHON | CAP_LLM;
+/// ファイルと環境変数の読み取り（ADR-0034 論点 2）
+pub const CAP_FS: u64 = 16;
+pub const CAP_ENV: u64 = 32;
+const CAP_ALL: u64 = CAP_IO | CAP_EXIT | CAP_PYTHON | CAP_LLM | CAP_FS | CAP_ENV;
+/// 監査や失敗の文言で名前を挙げる順
+const CAP_EACH: [u64; 6] = [CAP_IO, CAP_EXIT, CAP_PYTHON, CAP_LLM, CAP_FS, CAP_ENV];
 
 /// コンパイラが生成するツール表の 1 行（`@wys_tools`）。
 #[repr(C)]
@@ -418,6 +423,8 @@ fn deployed_caps_from(v: Option<&str>) -> u64 {
                 "exit" => CAP_EXIT,
                 "python" => CAP_PYTHON,
                 "llm" => CAP_LLM,
+                "fs" => CAP_FS,
+                "env" => CAP_ENV,
                 _ => 0,
             })
             .fold(0, |a, b| a | b),
@@ -429,7 +436,10 @@ fn cap_name(c: u64) -> &'static str {
         CAP_IO => "io",
         CAP_EXIT => "exit",
         CAP_PYTHON => "python",
-        _ => "llm",
+        CAP_LLM => "llm",
+        CAP_FS => "fs",
+        CAP_ENV => "env",
+        _ => "unknown",
     }
 }
 
@@ -679,6 +689,15 @@ pub fn capability_granted(cap: u64, entry: &str) -> bool {
         let detail = format!("capability {} is not granted", cap_name(cap));
         audit(&mut s, "capability_denied", Some(entry), detail);
         false
+    })
+}
+
+/// 入口の検査では拒否しないが、監査に残す拒否（`env` が API キーの名前を読ませないとき。ADR-0034 論点 9）。
+/// `detail` に名前や値は入れない
+pub fn audit_denied(entry: &str, detail: &str) {
+    STATE.with(|cell| {
+        let mut s = cell.borrow_mut();
+        audit(&mut s, "capability_denied", Some(entry), detail.to_string());
     })
 }
 
@@ -1719,7 +1738,7 @@ fn gate(s: &mut State, name: &str, args: &str) -> Gate {
     };
     let missing = s.tools[ti].effects & !caps;
     if missing != 0 {
-        let names: Vec<&str> = [CAP_IO, CAP_EXIT, CAP_PYTHON, CAP_LLM]
+        let names: Vec<&str> = CAP_EACH
             .into_iter()
             .filter(|c| missing & c != 0)
             .map(cap_name)
@@ -2228,6 +2247,10 @@ mod tests {
         assert_eq!(deployed_caps_from(Some("io,llm")), CAP_IO | CAP_LLM);
         assert_eq!(deployed_caps_from(Some("")), 0);
         assert_eq!(deployed_caps_from(Some("net, llm")), CAP_LLM);
+        // ADR-0034 論点 5: 既存の設定（`io,llm`）では fs / env は外れ、名前を書けば残る
+        assert_eq!(deployed_caps_from(Some("fs, env")), CAP_FS | CAP_ENV);
+        assert_eq!(cap_name(CAP_FS), "fs");
+        assert_eq!(cap_name(CAP_ENV), "env");
     }
 
     #[test]

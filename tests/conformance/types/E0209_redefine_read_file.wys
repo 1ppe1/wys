@@ -1,0 +1,7 @@
+# read_file / env は組み込みの名前で、利用者の関数として定義できない（ADR-0034 論点 11）
+# expect-error: E0209 3:5
+def read_file(path: str) -> str:
+    return path
+
+def main() -> None:
+    pass

@@ -1,0 +1,20 @@
+# env は環境変数を str | None で返す。proxy が読むキーの名前は None（ADR-0034 論点 1・9）。env という名前のローカル変数も使える（論点 11）
+# expect-env: WYS_TEST_GREETING=hi there
+# expect-env: ANTHROPIC_API_KEY=sk-test-not-a-key
+# expect-stdout: hi there
+# expect-stdout: missing
+# expect-stdout: protected
+# expect-stdout: 3
+def show(name: str, absent: str) -> None uses io, env:
+    v = env(name)
+    if v is None:
+        print(absent)
+    else:
+        print(v)
+
+def main() -> None uses io, env:
+    show("WYS_TEST_GREETING", "missing")
+    show("WYS_TEST_SURELY_UNSET_9F2C", "missing")
+    show("ANTHROPIC_API_KEY", "protected")
+    env = 3
+    print(env)

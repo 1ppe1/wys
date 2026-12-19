@@ -81,7 +81,7 @@
 | E1010 | Result | `?` を `Result` 以外に使っている（`T \| None` には使えない。ADR-0006） |
 | E1011 | Result | `Result` を返さない関数（`main` を含む）で `?` を使っている |
 | E1012 | Result | `?` の被演算子のエラー型が、関数が宣言したエラー型に収まらない（収まらない構成要素を列挙する） |
-| E1101 | Effect | 未知の Effect 名（`io` / `exit` / `python` / `llm` / `pure`。ADR-0014、`python` は ADR-0018、`llm` は ADR-0022）。`@agent` の `capabilities` の未知の名前も（ADR-0023 論点 7） |
+| E1101 | Effect | 未知の Effect 名（`io` / `exit` / `python` / `llm` / `fs` / `env` / `pure`。ADR-0014、`python` は ADR-0018、`llm` は ADR-0022、`fs` / `env` は ADR-0034）。`@agent` の `capabilities` の未知の名前も（ADR-0023 論点 7） |
 | E1102 | Effect | 呼び出し先の Effect を、呼び出し元の `uses` が宣言していない。注釈のない呼び出し先は推論した Effect で検査し、`related` にその関数と、足りない Effect を生む中の呼び出しを示す（ADR-0024）。関数の中のすべての E1102 に、足りない Effect の和集合を `uses` 節に足す修正案を 1 つ付ける |
 | E1104 | Effect | `uses` の並びが正しくない（同じ名前の重複、`pure` とほかの名前の併記） |
 | E1201 | Python | `py_value` に渡せない型（レコード、`Result`、`Unknown`、型パラメータを含む値など。渡せるのは `int` / `bool` / `str` / `float` / `None` / `PyObject` と、それらを要素に持つ `list` / `dict`、構成要素がすべて渡せる Union（M4 T7）。ADR-0018） |
