@@ -1,0 +1,23 @@
+# WYS_LLM_PROVIDER=mock:<path> は、ファイルの応答を 1 行ずつ返す（空の行は数えない）。尽きたら Err(mock_exhausted)（ADR-0033 論点 3・4）
+# expect-env: WYS_LLM_PROVIDER=mock:${CASE_DIR}/replies/text.jsonl
+# expect-stdout: hello from a file
+# expect-stdout: second
+# expect-stdout: mock_exhausted
+# expect-stdout: llm_called tokens=15
+# expect-stdout: llm_called tokens=2
+def request(text: str) -> LlmRequest uses pure:
+    return LlmRequest(model="", system="", messages=[Message(role="user", content=text)], max_tokens=0)
+
+async def ask(text: str) -> None uses io, llm:
+    match await llm_generate[str](request(text)):
+        case Ok(t):
+            print(t)
+        case Err(e):
+            print(e.kind)
+
+async def main() -> None uses io, llm:
+    await ask("a")
+    await ask("b")
+    await ask("c")
+    for ev in audit_events():
+        print(ev.kind + " " + ev.detail)

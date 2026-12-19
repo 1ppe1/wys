@@ -125,4 +125,5 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> wys run program.wys
 
 - `WYS_TRACE=stderr`: agent・LLM の呼び出し・ツールの呼び出しのスパン（本文は既定で含めない。`WYS_TRACE_CONTENT=1` で含める）。`llm_usage()` で使用量を読める。
 - `WYS_LLM_RECORD=r.jsonl` で要求と応答を記録し、`WYS_LLM_PROVIDER=replay:r.jsonl` でネットワークなしに再生する（記録には本文が入る）。
+- `WYS_LLM_PROVIDER=mock:replies.jsonl` は、ファイルに並べた応答（1 行に 1 つ。形は `{"text": "...", "tool_calls": [{"id": "t1", "name": "add", "args": {...}}], "usage": {"input_tokens": 1, "output_tokens": 1}}`、任意で `"latency_ms": 10`）を順に返す。実際のモデルなしに記録を作れる: `WYS_LLM_RECORD=r.jsonl WYS_LLM_PROVIDER=mock:replies.jsonl wys run program.wys`。応答もツールの一覧・Capability・予算・承認の検査を通る。
 - `wys eval <dir>...`: 評価ケース（`<dir>/case.wys` と記録）を再生で実行し、成功率を出す。

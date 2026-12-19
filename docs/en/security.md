@@ -1,6 +1,6 @@
 # Security: guarantees, non-guarantees, and the threat model
 
-> This is a translation of [docs/security.md](../security.md) as of commit `cdfcc83`. The Japanese document is the source of truth (ADR-0031). References such as `#144` are issue numbers in the private repository that was used for development; they do not correspond to issues in this repository.
+> This is a translation of [docs/security.md](../security.md) as of commit `fc69690`. The Japanese document is the source of truth (ADR-0031). References such as `#144` are issue numbers in the private repository that was used for development; they do not correspond to issues in this repository.
 
 This document describes **what the `wys` compiler, runtime, LLM proxy, and language server guarantee, and what they do not** (NFR-001 / NFR-005, AC-007). How and what to report as a vulnerability is in ADR-0028 and [SECURITY.md](../../SECURITY.md). This document is based on the security review done before the release (task T11 in `docs/plans/release.md`, 2026-11-11, by Fable).
 
@@ -23,7 +23,7 @@ What we want to protect:
 - At the root, `WYS_CAPABILITIES` can **only narrow** the runtime capabilities. It cannot widen them; unknown names are ignored, and an empty value removes all of them. Entering an `@agent` takes the **intersection** with the enclosing set.
 - Before a tool runs, the runtime checks, in this order: the tool list, capabilities (the tool's `uses` ⊆ the agent's capabilities), budgets, and approval.
 - The entry points check again at run time: `llm_generate`, the Python entry points (`py_import` / `getattr` / `call`), and `exit`. A denial is recorded as the audit event `capability_denied`.
-- A child task created with `spawn` inherits the agent context of its parent. In replay (`replay:`), tools go through the same checks and actually run.
+- A child task created with `spawn` inherits the agent context of its parent. In replay (`replay:`) and with the file mock (`mock:`), tools go through the same checks and actually run.
 - Static checks (ADR-0014 / ADR-0024): `uses` is required on a `@tool`, and E1102 checks that the body (including inferred effects) fits the declaration. Also checked: the `uses` of an `@agent` ⊆ its `capabilities` (E1405), `capabilities` ⊆ its own `uses` (E1406), tools with the same name (E1404), and negative budgets (E1402).
 
 ### 2.2 Tool arguments and JSON (AI-002)

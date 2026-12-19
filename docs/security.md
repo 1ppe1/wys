@@ -21,7 +21,7 @@
 - 実行時の Capability は、根では `WYS_CAPABILITIES` で**縮めるだけ**（広げられない。未知の名前は無視、空はすべて外す）。`@agent` に入ると、外側との**積**になる。
 - ツールを実行する前に、一覧 → Capability（ツールの `uses` ⊆ agent の Capability）→ 予算 → 承認の順に検査する。
 - 実行時の入口でも再検査する: `llm_generate`、Python の入口（`py_import` / `getattr` / `call`）、`exit`。拒否は監査 `capability_denied`。
-- `spawn` した子タスクは親の agent コンテキストを引き継ぐ。記録の再生（`replay:`）でも、ツールは同じ検査を通って実際に動く。
+- `spawn` した子タスクは親の agent コンテキストを引き継ぐ。記録の再生（`replay:`）とファイルのモック（`mock:`）でも、ツールは同じ検査を通って実際に動く。
 - 静的な検査（ADR-0014 / ADR-0024）: `@tool` の `uses` は必須で、本体（推論した Effect を含む）が宣言に収まることを E1102 が検査する。`@agent` の `uses` ⊆ `capabilities`（E1405）、`capabilities` ⊆ 自身の `uses`（E1406）、同じ名前のツール（E1404）、負の予算（E1402）。
 
 ### 2.2 ツールの引数と JSON（AI-002）

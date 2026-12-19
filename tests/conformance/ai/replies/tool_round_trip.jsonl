@@ -1,0 +1,2 @@
+{"text": "", "tool_calls": [{"id": "t1", "name": "add", "args": {"a": 2, "b": 3}}], "usage": {"input_tokens": 3, "output_tokens": 1}, "stop": "tool_use", "latency_ms": 10}
+{"text": "{\"title\": \"p\", \"steps\": 5}", "tool_calls": [], "usage": {"input_tokens": 5, "output_tokens": 2}, "stop": "end_turn", "latency_ms": 10}

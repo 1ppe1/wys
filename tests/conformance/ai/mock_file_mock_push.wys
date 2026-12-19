@@ -1,0 +1,8 @@
+# mock:<path> のもとでも llm_mock_push は実行時エラー（プロバイダが設定されていれば常に拒む。ADR-0033 論点 4 (b)）
+# expect-env: WYS_LLM_PROVIDER=mock:${CASE_DIR}/replies/text.jsonl
+# expect-exit: 101
+# expect-stderr-contains: llm_mock_push is not allowed when WYS_LLM_PROVIDER is set
+def main() -> None:
+    llm_mock_push(
+        MockResponse(text="x", tool_calls=[], input_tokens=0, output_tokens=0, latency_ms=0)
+    )

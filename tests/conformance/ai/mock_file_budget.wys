@@ -1,0 +1,35 @@
+# mock:<path> の応答にも予算と期限を強制する。latency_ms は経過時間に入る（ADR-0033 論点 3・4 (c)）
+# expect-env: WYS_LLM_PROVIDER=mock:${CASE_DIR}/replies/tick_tick.jsonl
+# expect-stdout: budget
+# expect-stdout: timeout
+# expect-stdout: 2
+@tool(description="Count.")
+def tick() -> None uses pure:
+    pass
+
+@agent(tools=[tick], capabilities=["llm"], max_tool_calls=1)
+async def once() -> Result[str, LlmError] uses llm:
+    req = LlmRequest(model="", system="", messages=[Message(role="user", content="go")], max_tokens=0)
+    return await llm_generate[str](req)
+
+@agent(tools=[tick], capabilities=["llm"], timeout_ms=100)
+async def slow() -> Result[str, LlmError] uses llm:
+    req = LlmRequest(model="", system="", messages=[Message(role="user", content="go")], max_tokens=0)
+    return await llm_generate[str](req)
+
+async def main() -> None uses io, llm:
+    match await once():
+        case Ok(t):
+            print(t)
+        case Err(e):
+            print(e.kind)
+    match await slow():
+        case Ok(t):
+            print(t)
+        case Err(e):
+            print(e.kind)
+    n = 0
+    for ev in audit_events():
+        if ev.kind == "tool_called":
+            n = n + 1
+    print(n)

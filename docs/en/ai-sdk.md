@@ -1,6 +1,6 @@
 # AI SDK
 
-> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `cbb0887`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `fc69690`. The Japanese document is the source of truth (ADR-0031).
 
 The AI features of `wys` are written with standard functions and decorators (`@tool` / `@agent`), not with dedicated syntax (ADR-0022). LLM output and tool results are not trusted, and capabilities, approvals, and budgets are **enforced by the runtime**, not by instructions in a prompt. The design is described in `docs/design/ai-sdk.md` (Japanese), and the scope of the guarantees in [Security](security.md).
 
@@ -127,4 +127,5 @@ Push the test responses with `llm_mock_push` inside `test_*` functions, not in `
 
 - `WYS_TRACE=stderr`: spans for agents, LLM calls, and tool calls. Content is not included by default; `WYS_TRACE_CONTENT=1` includes it. `llm_usage()` returns the usage.
 - `WYS_LLM_RECORD=r.jsonl` records requests and responses, and `WYS_LLM_PROVIDER=replay:r.jsonl` replays them without the network. The recording contains the content.
+- `WYS_LLM_PROVIDER=mock:replies.jsonl` returns the responses listed in a file, in order (one per line, shaped like `{"text": "...", "tool_calls": [{"id": "t1", "name": "add", "args": {...}}], "usage": {"input_tokens": 1, "output_tokens": 1}}`, with an optional `"latency_ms": 10`). This makes a recording without a real model: `WYS_LLM_RECORD=r.jsonl WYS_LLM_PROVIDER=mock:replies.jsonl wys run program.wys`. The responses go through the same checks of the tool list, capabilities, budgets and approval.
 - `wys eval <dir>...`: runs evaluation cases (`<dir>/case.wys` and a recording) by replay and reports the success rate.

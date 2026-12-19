@@ -1,0 +1,17 @@
+# mock:<path> のファイルが読めなければ Err(provider)。2 回目も同じ（ADR-0033 論点 4 (d)）
+# expect-env: WYS_LLM_PROVIDER=mock:${CASE_DIR}/replies/does_not_exist.jsonl
+# expect-stdout: provider
+# expect-stdout: provider
+def request(text: str) -> LlmRequest uses pure:
+    return LlmRequest(model="", system="", messages=[Message(role="user", content=text)], max_tokens=0)
+
+async def ask() -> None uses io, llm:
+    match await llm_generate[str](request("a")):
+        case Ok(t):
+            print(t)
+        case Err(e):
+            print(e.kind)
+
+async def main() -> None uses io, llm:
+    await ask()
+    await ask()

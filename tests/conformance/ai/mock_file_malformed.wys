@@ -1,0 +1,12 @@
+# mock:<path> の壊れた行は Err(provider)、ファイルが読めなくても Err(provider)。パニックにしない（ADR-0033 論点 4 (d)）
+# expect-env: WYS_LLM_PROVIDER=mock:${CASE_DIR}/replies/malformed.jsonl
+# expect-stdout: provider
+def request(text: str) -> LlmRequest uses pure:
+    return LlmRequest(model="", system="", messages=[Message(role="user", content=text)], max_tokens=0)
+
+async def main() -> None uses io, llm:
+    match await llm_generate[str](request("a")):
+        case Ok(t):
+            print(t)
+        case Err(e):
+            print(e.kind)
