@@ -17,7 +17,7 @@
 | ARC / ORC | 参照カウントによる自動メモリ管理。ORCは循環参照の回収を加えた方式（Nimの用語） | MEM-003, 未決定事項 4 |
 | 説明レポート（explain） | `wys explain <file>` が出す JSON。関数ごとのシグネチャ、ローカル変数の型、絞り込み、ARC 操作とその理由。静的な事実だけを含む（DX-004） | ADR-0017, docs/spec/explain-schema.json |
 | ARC 操作の理由 | ARC パスが `retain` / `release` を挿入した理由の識別子（`borrow_from_mutable_place` など7種類）。IR の命令が持ち、`dump-ir` と `wys explain` に出す | ADR-0017, docs/design/ir.md |
-| Effect | 関数が持つ副作用（ネットワーク、ファイル操作など）の種類。静的診断とRuntime強制の両方に使う。Phase 1 は `io`（`print`、`arg`）と `exit`（`exit`）の2つで、注釈だけを検査する（パニックは Effect にしない）。M4 で `python`（Python のコードの実行、`io` を含意しない。ADR-0018）、M5 で `llm` が加わった。M6 から、注釈のない関数の Effect は推論する（ADR-0024） | AI-009, 未決定事項 5, ADR-0014 |
+| Effect | 関数が持つ副作用（ネットワーク、ファイル操作など）の種類。静的診断とRuntime強制の両方に使う。Phase 1 は `io`（`print`、`arg`）と `exit`（`exit`）の2つで、注釈だけを検査する（パニックは Effect にしない）。M4 で `python`（Python のコードの実行、`io` を含意しない。ADR-0018）、M5 で `llm`、0.2.0 で `fs`（`read_file`）と `env`（`env`）が加わった（ADR-0034）。M6 から、注釈のない関数の Effect は推論する（ADR-0024） | AI-009, 未決定事項 5, ADR-0014, ADR-0034 |
 | 経路（絞り込み） | ローカル変数か引数を根とし、レコードのフィールド参照だけを連ねた式（`p.x`、`a.b.c`）。変数と同じく `is None` や `match` で絞り込め、根に代入すると絞り込みは消える | ADR-0016 |
 | `uses` 節 | 関数の戻り値の型の後ろに書く Effect の宣言（`def f() -> None uses io:`）。Effect がなければ `uses pure`。書いた関数は宣言を契約として検査する。書かない関数の Effect は推論する（M6、ADR-0024） | ADR-0014、ADR-0024 |
 | 推論した Effect | `uses` 節のない関数の Effect。本体の呼び出しの Effect の和集合を、再帰も含めて不動点まで求める。注釈のある呼び出し元はこの集合で E1102 を検査する。宣言した Effect のうち要求されないものは W0203。`dump-ir` では `uses(inferred) io`、`wys explain` では `inferred` | ADR-0024 |

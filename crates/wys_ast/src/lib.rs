@@ -68,6 +68,9 @@ pub const BUILTINS: &[&str] = &[
     // Python（ADR-0018 論点 9）
     "py_import",
     "py_value",
+    // ファイルと環境変数の読み取り（ADR-0034 論点 1）
+    "read_file",
+    "env",
 ];
 
 /// `import a.b [as c]`（`names` が `None`）または `from a.b import f [as g], ...`。

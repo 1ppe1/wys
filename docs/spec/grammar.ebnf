@@ -22,7 +22,7 @@ attr_arg    = [ IDENT "=" ] attr_value ;                 (* 位置引数は E140
 attr_value  = [ "-" ] INT | STRING | "True" | "False" | "[" [ attr_elem { "," attr_elem } [ "," ] ] "]" ;
 attr_elem   = STRING | IDENT { "." IDENT } ;             (* 文字列か関数の名前 *)
 func_def    = [ "async" ] "def" IDENT [ type_params ] "(" [ params ] ")" "->" type [ effects ] ":" block ;   (* async def（ADR-0020） *)
-effects     = "uses" IDENT { "," IDENT } ;                (* Effect の宣言（ADR-0014）。名前は io / exit / python（ADR-0018）、Effect なしは pure。
+effects     = "uses" IDENT { "," IDENT } ;                (* Effect の宣言（ADR-0014）。名前は io / exit / python（ADR-0018）/ llm（ADR-0022）/ fs / env（ADR-0034）、Effect なしは pure。
                                                             uses と pure は予約語ではない（この位置でだけ意味を持つ）。`-> uses:` は型名 uses *)
 type_params = "[" IDENT { "," IDENT } [ "," ] "]" ;          (* 型パラメータ。呼び出し時に引数から推論する。f[int](x) のように明示もできる（ADR-0021 論点 9） *)
 params      = param { "," param } [ "," ] ;

@@ -1,0 +1,14 @@
+# LSP のホバー: read_file / env の署名と Effect（ADR-0034 論点 1・2）
+# expect-hover: 5:11 read_file(...) -> Result[str, LlmError] uses fs
+# expect-hover: 12:9 env(...) -> str | None uses env
+def load(path: str) -> str uses fs:
+    match read_file(path):
+        case Ok(t):
+            return t
+        case Err(e):
+            return e.kind
+
+def main() -> None uses env:
+    v = env("HOME")
+    if v is None:
+        pass

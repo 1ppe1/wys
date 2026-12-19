@@ -8,7 +8,7 @@ This document describes **what the `wys` compiler, runtime, LLM proxy, and langu
 
 | Trusted | Not trusted |
 |---|---|
-| The program source (written by the user), the compiler, the runtime, environment variables set by the user (`WYS_*`), and a provider given with `cmd:` | **LLM output** (text, the names and arguments of tool calls, and metadata such as `usage`), **tool results**, **the shape of provider responses**, and outside values that enter the program (`Unknown`, `parse_json`) |
+| The program source (written by the user), the compiler, the runtime, environment variables set by the user (`WYS_*`), and a provider given with `cmd:` | **LLM output** (text, the names and arguments of tool calls, and metadata such as `usage`), **tool results**, **the shape of provider responses**, and outside values that enter the program (`Unknown`, `parse_json`, and what `read_file` and `env` read) |
 
 What we want to protect:
 
@@ -22,7 +22,7 @@ What we want to protect:
 
 - At the root, `WYS_CAPABILITIES` can **only narrow** the runtime capabilities. It cannot widen them; unknown names are ignored, and an empty value removes all of them. Entering an `@agent` takes the **intersection** with the enclosing set.
 - Before a tool runs, the runtime checks, in this order: the tool list, capabilities (the tool's `uses` ⊆ the agent's capabilities), budgets, and approval.
-- The entry points check again at run time: `llm_generate`, the Python entry points (`py_import` / `getattr` / `call`), and `exit`. A denial is recorded as the audit event `capability_denied`.
+- The entry points check again at run time: `llm_generate`, the Python entry points (`py_import` / `getattr` / `call`), `exit`, `read_file` (`fs`), and `env` (`env`). A denial is recorded as the audit event `capability_denied`; its `detail` does not include paths or variable names. A denied `read_file` returns `Err(IoError(kind="denied"))`, and a denied `env` is a runtime error, so it does not silently become `None` (ADR-0034). The default capabilities of an agent stay `io, llm`; it gets `fs` / `env` only when they are listed in `capabilities`.
 - A child task created with `spawn` inherits the agent context of its parent. In replay (`replay:`) and with the file mock (`mock:`), tools go through the same checks and actually run.
 - Static checks (ADR-0014 / ADR-0024): `uses` is required on a `@tool`, and E1102 checks that the body (including inferred effects) fits the declaration. Also checked: the `uses` of an `@agent` ⊆ its `capabilities` (E1405), `capabilities` ⊆ its own `uses` (E1406), tools with the same name (E1404), and negative budgets (E1402).
 
@@ -44,7 +44,7 @@ What we want to protect:
 
 ### 2.5 Secrets and privacy (NFR-005, ADR-0023 point 16, ADR-0025)
 
-- Only the proxy (`wys llm-proxy`) reads `ANTHROPIC_API_KEY`. It does not appear in the runtime, in generated executables, or in recordings. The proxy's error messages contain only the HTTP status and the kind and message of the API error, not headers or the key. The proxy does not log requests or responses.
+- No runtime code other than the proxy (`wys llm-proxy`) reads `ANTHROPIC_API_KEY`. `env("ANTHROPIC_API_KEY")` returns `None` even with the capability, and records the audit event `capability_denied` (`protected name`). This refusal reduces accidents; it is not a guarantee (section 3). The proxy's error messages contain only the HTTP status and the kind and message of the API error, not headers or the key. The proxy does not log requests or responses.
 - Audit events (`WYS_AUDIT`) and traces (`WYS_TRACE`) do not include content by default (the system prompt, messages, responses, tool arguments, and tool results). Content in traces is an explicit opt-in with `WYS_TRACE_CONTENT=1`.
 - Recordings (`WYS_LLM_RECORD`) contain content; they are files the user asks for by name. The file mode is 0600, and an existing file or symbolic link is removed before a new file is created, so the target of a link is not overwritten (#145). Audit and trace files are opened with `O_NOFOLLOW`.
 - The proxy and `cmd:` providers are started without a shell, so arguments cannot be injected with spaces or quotes. A path containing `/` is checked to exist and to be executable.
@@ -66,7 +66,8 @@ What we want to protect:
 
 ## 3. What is not guaranteed (out of scope)
 
-- **`io` is not enforced at run time.** `io`, such as `print`, is checked statically only (`uses io`); `print` still works when `io` is removed from `WYS_CAPABILITIES`. The capabilities enforced at run time are `llm` / `python` / `exit` (`docs/design/ai-sdk.md` 7.2).
+- **`fs` and `env` are not a sandbox** (ADR-0034 point 10). They are all or nothing, with no narrower scope. (a) With `fs`, a program can read any file the process can, including credential files, `.env`, and, on Linux, environment variables and API keys through `/proc/self/environ`. (b) With `env`, it can read every environment variable other than `ANTHROPIC_API_KEY`, including keys for a `cmd:` provider or other services. (c) Values put into a prompt end up in recordings (`WYS_LLM_RECORD`) and in trace content (`WYS_TRACE_CONTENT=1`). Rather than giving `fs` / `env` to an agent, read the text in `main` and pass it to the agent. Put `approval="required"` on tools whose path is chosen by the model.
+- **`io` is not enforced at run time.** `io`, such as `print`, is checked statically only (`uses io`); `print` still works when `io` is removed from `WYS_CAPABILITIES`. The capabilities enforced at run time are `llm` / `python` / `exit` / `fs` / `env` (`docs/design/ai-sdk.md` 7.2).
 - **Python code is not sandboxed** (ADR-0018). An agent with the `python` capability can do anything through Python. In addition, the user's Python code can run during conversion of Python values (`__len__` / `__getitem__` of a `list` subclass) and during release (`__del__`). Conversion requires the `python` effect in the type check, but release does not (for example at exit).
 - **Errors in the user's program**, a `cmd:` provider chosen by the user, and the content of LLM output itself (mistakes and bias) are out of scope.
 - The `detail` of an audit event can contain the reason a schema validation failed (which may include key names written by the LLM) and a tool name given by the LLM. It does not contain the content itself.

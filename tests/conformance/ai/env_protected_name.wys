@@ -1,0 +1,10 @@
+# proxy が読むキーの名前は、Capability があっても None になり、監査が残る（ADR-0034 論点 9。値も名前も監査に入れない）
+# expect-env: ANTHROPIC_API_KEY=sk-test-not-a-key
+# expect-stdout: none
+# expect-stdout: capability_denied protected name
+def main() -> None uses io, env:
+    v = env("ANTHROPIC_API_KEY")
+    if v is None:
+        print("none")
+    for ev in audit_events():
+        print(ev.kind + " " + ev.detail)

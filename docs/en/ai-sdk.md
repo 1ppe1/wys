@@ -101,7 +101,7 @@ In this example:
 | Mechanism | How to write it | Enforcement |
 |---|---|---|
 | Effect | `uses io, llm` on a function (required on tools) | Compile time (E1102 and others). Inferred for functions without an annotation (ADR-0024) |
-| Capability | `@agent(capabilities=["io", "llm"])`, narrowed at deployment with `WYS_CAPABILITIES` | Run time (`llm` / `python` / `exit`. `io` is checked statically only) |
+| Capability | `@agent(capabilities=["io", "llm"])`, narrowed at deployment with `WYS_CAPABILITIES` | Run time (`llm` / `python` / `exit` / `fs` / `env`. `io` is checked statically only). The default for an agent is `io, llm` |
 | Approval | `@tool(approval="required")` and `WYS_APPROVAL` | Run time. Denied by default |
 | Budget | `@agent(max_llm_calls=, max_tool_calls=, max_tokens=, timeout_ms=, max_cost_usd=)` | Run time. Exceeding it gives `Err(kind="budget")` / `Err(kind="timeout")` |
 

@@ -1,0 +1,25 @@
+# spawn した子タスクは親の agent の Capability を引き継ぐ: fs のない agent の子は read_file が denied、根の子は検査を通る
+# （/dev/null は通常のファイルではないので other。ADR-0034 論点 3・8）
+# expect-stdout: denied
+# expect-stdout: other
+async def read_len() -> str uses fs:
+    match read_file("/dev/null"):
+        case Ok(t):
+            return to_json(len(t))
+        case Err(e):
+            return e.kind
+
+@agent(capabilities=["io", "llm"])
+async def worker() -> Result[str, LlmError] uses io, llm, fs:
+    t = spawn(read_len())
+    print(await t)
+    return Ok("done")
+
+async def main() -> None uses io, llm, fs:
+    match await worker():
+        case Ok(_):
+            pass
+        case Err(e):
+            print(e.kind)
+    t = spawn(read_len())
+    print(await t)

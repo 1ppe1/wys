@@ -181,11 +181,11 @@ attr_elem  = STRING | IDENT { "." IDENT } ;
 
 ### 7.1 agent コンテキスト
 
-ランタイムはコンテキストをスタックで持つ。底は**根のコンテキスト**（ツールなし、Capability は 4 つすべて ∩ `WYS_CAPABILITIES`、予算なし）で、`@agent` の本体に入るたびに 1 つ積む。入れ子の agent は `capabilities` を外側との積に縮め、予算は自分の分を持つが、検査はスタック上のすべての agent に対して行い、使った分もすべてに数える（外側の残りを超えない。PoC4）。ツールの中から `@agent` の関数を呼べば入れ子になり、`llm_generate` を直接呼べば現在のコンテキストで数える。
+ランタイムはコンテキストをスタックで持つ。底は**根のコンテキスト**（ツールなし、Capability は 6 つすべて ∩ `WYS_CAPABILITIES`、予算なし）で、`@agent` の本体に入るたびに 1 つ積む。入れ子の agent は `capabilities` を外側との積に縮め、予算は自分の分を持つが、検査はスタック上のすべての agent に対して行い、使った分もすべてに数える（外側の残りを超えない。PoC4）。ツールの中から `@agent` の関数を呼べば入れ子になり、`llm_generate` を直接呼べば現在のコンテキストで数える。
 
 ### 7.2 Capability
 
-名前は Effect と同じ `io` / `exit` / `python` / `llm`（M5 に `fs` / `net` の組み込みはない）。agent の既定は `io, llm`。`WYS_CAPABILITIES=io,llm` は配備時の**縮小**で、広げることはできない（未設定 = 縮小なし、空 = すべて外す、未知の名前は無視 = 縮小の方向）。静的な `uses` ⊆ `capabilities`（E1405）は早期発見で、保証は 5.1 の (b) の検査が担う。防御を重ねるため、`wys_py_*`（`Err(PyError kind="CapabilityError")`）、`wys_exit`（実行時エラー 101）、`wys_llm_*`（`Err(kind="denied")`）の入口でも現在のコンテキストの Capability を確かめ、監査 `capability_denied` を残す。`io`（`print` / `arg`）は入口で検査しない。
+名前は Effect と同じ `io` / `exit` / `python` / `llm` / `fs` / `env`（`fs` / `env` は ADR-0034。`net` はまだない）。agent の既定は `io, llm`。`WYS_CAPABILITIES=io,llm` は配備時の**縮小**で、広げることはできない（未設定 = 縮小なし、空 = すべて外す、未知の名前は無視 = 縮小の方向）。静的な `uses` ⊆ `capabilities`（E1405）は早期発見で、保証は 5.1 の (b) の検査が担う。防御を重ねるため、`wys_py_*`（`Err(PyError kind="CapabilityError")`）、`wys_exit`（実行時エラー 101）、`wys_llm_*`（`Err(kind="denied")`）、`wys_read_file`（`Err(IoError kind="denied")`）、`wys_env`（実行時エラー 101）の入口でも現在のコンテキストの Capability を確かめ、監査 `capability_denied` を残す。`io`（`print` / `arg`）は入口で検査しない。`env` は Capability があっても proxy が読むキーの名前（`ANTHROPIC_API_KEY`）には `None` を返し、監査 `capability_denied`（`protected name`）を残す（ADR-0034 論点 9。保証ではなく事故を減らすため）。
 
 M6 から、注釈のない関数の Effect は推論する（ADR-0024）。`uses pure` のツールが補助関数を経由して `print` や `py_import` を呼ぶと、コンパイル時に E1102 になる（AI-009 の静的な側）。入口の再検査はそのまま残す（保証はランタイム）。
 

@@ -1,0 +1,8 @@
+# env の Capability がなければ、env は None ではなく実行時エラー（黙って既定値に落ちない。ADR-0034 論点 3）
+# expect-env: WYS_CAPABILITIES=io
+# expect-exit: 101
+# expect-stderr-contains: capability env is not granted
+def main() -> None uses io, env:
+    v = env("HOME")
+    if v is None:
+        print("none")

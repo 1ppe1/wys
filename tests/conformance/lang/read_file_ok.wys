@@ -1,0 +1,36 @@
+# read_file は UTF-8 の文字列を Result で返す。失敗は IoError の kind で分かる（ADR-0034 論点 1・7・8）
+# expect-env: WYS_TEST_FILES=${CASE_DIR}/files
+# expect-stdout: hello from a file
+# expect-stdout: second line
+# expect-stdout:
+# expect-stdout: 0
+# expect-stdout: not_found
+# expect-stdout: invalid_utf8
+# expect-stdout: other
+# expect-stdout: other
+# expect-stdout: other
+def files(name: str) -> str uses env:
+    d = env("WYS_TEST_FILES")
+    if d is None:
+        return name
+    return d + "/" + name
+
+def show(path: str) -> None uses io, fs:
+    match read_file(path):
+        case Ok(text):
+            print(text)
+        case Err(e):
+            print(e.kind)
+
+def main() -> None uses io, fs, env:
+    show(files("hello.txt"))
+    match read_file(files("empty.txt")):
+        case Ok(text):
+            print(len(text))
+        case Err(e):
+            print(e.kind)
+    show(files("missing.txt"))
+    show(files("bad_utf8.txt"))
+    show(files(""))
+    show("/dev/null")
+    show("a\0b")
