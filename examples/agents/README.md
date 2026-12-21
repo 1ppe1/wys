@@ -6,7 +6,7 @@
 |---|---|
 | [extract](extract/main.wys) | 型付きの抽出。請求書のファイルを読み、モデルの出力を `Invoice` として検証する（`read_file`、`llm_generate[T]`） |
 | [budget](budget/main.wys) | 予算。ツールを呼び続けるモデルを、回数の上限でランタイムが止める |
-| [refund](refund/main.wys) | 承認。返金のツールは `approval="required"` で、既定では実行されない。返金したかはモデルの答えではなく監査のイベントで確かめる |
+| [refund](refund/main.wys) | 承認。返金のツールは `approval="required"` で、既定では実行されない。返金した回数はモデルの答えではなく監査のイベントで数える |
 
 テストを回す（モデルもネットワークも使わない）:
 
@@ -43,6 +43,6 @@ Examples that run against a real model. Each is an ordinary program with `main`,
 
 - `extract`: typed extraction of an invoice file into an `Invoice` record.
 - `budget`: the runtime stops a model that keeps calling tools.
-- `refund`: a refund tool with `approval="required"` is denied by default; the program checks the audit events, not the model's answer, to tell whether a refund happened.
+- `refund`: a refund tool with `approval="required"` is denied by default; the program counts refunds from the audit events, not from the model's answer.
 
 Run the tests with `wys test examples/agents/<name>/main.wys` (no model, no network). Run against a real model with `WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<model>` (this costs money), or offline with `WYS_LLM_PROVIDER=replay:<dir>/recording.jsonl`. Pass the input file after `--`. The recordings were made by replaying the hand-written `replies.jsonl` with `WYS_LLM_PROVIDER=mock:<dir>/replies.jsonl` and `WYS_LLM_RECORD`; they are **not real model output**, and a real model may answer differently.

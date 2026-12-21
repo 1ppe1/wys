@@ -2719,14 +2719,11 @@ fn agent_example_budget_stops_the_agent() {
     );
 }
 
-/// 承認の要るツールは、既定（`WYS_APPROVAL` なし）では拒否される。返金したかはモデルの答えではなく監査で確かめる。
+/// 承認の要るツールは、既定（`WYS_APPROVAL` なし）では拒否される。返金した回数はモデルの答えではなく監査で数える。
 #[test]
 fn agent_example_refund_is_denied_by_default() {
     let out = run_agent_example("refund", &["message.txt"]);
-    assert!(
-        out.contains("refund issued: no (approval_denied)\n"),
-        "{out}"
-    );
+    assert!(out.contains("refunds: 0 issued, 1 denied\n"), "{out}");
 }
 
 /// `mock:` は要求を照合しないので、同じ応答で承認した場合の経路も動かせる。
@@ -2748,7 +2745,33 @@ fn agent_example_refund_runs_the_tool_when_allowed() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{stdout}");
-    assert!(stdout.contains("refund issued: yes\n"), "{stdout}");
+    assert!(stdout.contains("refunds: 1 issued, 0 denied\n"), "{stdout}");
+}
+
+/// 承認されても引数が型に合わなければツールは動かない。`tool_called` の後の `schema_rejected` を差し引いて数える（Codex のレビュー）。
+#[test]
+fn agent_example_refund_does_not_count_rejected_arguments() {
+    let dir = agent_example_dir("refund");
+    let replies = scratch(
+        "refund_bad_args_replies",
+        "{\"text\": \"\", \"tool_calls\": [{\"id\": \"t1\", \"name\": \"issue_refund\", \"args\": {\"order_id\": \"A-1001\", \"amount_cents\": \"all\"}}], \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"stop\": \"tool_use\"}\n",
+    );
+    let out = cli_env(
+        &[
+            "run",
+            &format!("{dir}/main.wys"),
+            "--",
+            &format!("{dir}/message.txt"),
+        ],
+        &[
+            ("WYS_LLM_PROVIDER", &format!("mock:{}", replies.display())),
+            ("WYS_APPROVAL", "allow"),
+            ("WYS_VIRTUAL_TIME", "1"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert_eq!(stdout, "stopped: schema\nrefunds: 0 issued, 0 denied\n");
 }
 
 /// 同梱の記録は `replies.jsonl` から作ったもので、`mock:` と `replay:` で同じ結果になる。

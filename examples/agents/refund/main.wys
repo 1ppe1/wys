@@ -1,6 +1,6 @@
 # 承認: 返金のように取り消せない操作は、ツールに approval="required" を付け、実行の前に人の承認を求める。
 # 承認の方針は WYS_APPROVAL（既定は deny = 拒否、allow、prompt = 端末で尋ねる）。拒否はモデルに伝えられ、モデルは続きを生成する。
-# 返金したかどうかは、モデルの答えではなく監査のイベントで確かめる（LLM の出力を信頼しない）。
+# 返金した回数は、モデルの答えではなく監査のイベントで数える（LLM の出力を信頼しない）。
 #
 #   WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> WYS_APPROVAL=prompt wys run examples/agents/refund/main.wys -- examples/agents/refund/message.txt
 #   WYS_LLM_PROVIDER=replay:examples/agents/refund/recording.jsonl wys run examples/agents/refund/main.wys -- examples/agents/refund/message.txt
@@ -31,19 +31,24 @@ async def support(message: str) -> Result[str, LlmError] uses io, llm:
     )
     return await llm_generate[str](req)
 
-# 返金のツールが実際に動いたかを、監査のイベントから判断する。
-def refund_outcome() -> str:
-    outcome = "no"
+# 返金のツールが実際に動いた回数と、承認で拒否された回数を、監査のイベントから数える。
+# 引数が型に合わなかった呼び出し（schema_rejected）は、tool_called の後に記録され、ツールは動いていない。
+def refund_summary() -> str:
+    issued = 0
+    denied = 0
     for ev in audit_events():
         match ev.tool:
             case str():
-                if ev.tool == "issue_refund" and ev.kind == "tool_called":
-                    outcome = "yes"
-                if ev.tool == "issue_refund" and ev.kind == "approval_denied":
-                    outcome = "no (approval_denied)"
+                if ev.tool == "issue_refund":
+                    if ev.kind == "tool_called":
+                        issued = issued + 1
+                    if ev.kind == "schema_rejected":
+                        issued = issued - 1
+                    if ev.kind == "approval_denied":
+                        denied = denied + 1
             case None:
                 pass
-    return outcome
+    return "refunds: " + to_json(issued) + " issued, " + to_json(denied) + " denied"
 
 async def main() -> None uses io, llm, fs:
     path = arg(0)
@@ -57,7 +62,7 @@ async def main() -> None uses io, llm, fs:
                     print("agent: " + reply)
                 case Err(e):
                     print("stopped: " + e.kind)
-            print("refund issued: " + refund_outcome())
+            print(refund_summary())
         case Err(e):
             print("cannot read " + path + ": " + e.kind)
 
@@ -85,7 +90,7 @@ async def test_refund_needs_approval() -> None uses io, llm:
             assert(reply == "done")
         case Err(_e):
             assert(False)
-    assert(refund_outcome() == "no (approval_denied)")
+    assert(refund_summary() == "refunds: 0 issued, 1 denied")
 
 def test_lookup_order_reports_unknown_orders() -> None:
     assert(lookup_order("Z-9") == "Z-9: no such order")
