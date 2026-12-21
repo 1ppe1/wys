@@ -180,6 +180,7 @@ pub extern "C" fn wys_runtime_finish() {
 }
 
 pub mod ai;
+pub mod io;
 pub mod json;
 pub mod schema;
 pub mod task;

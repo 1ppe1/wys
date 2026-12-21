@@ -774,6 +774,8 @@ impl<'s, 't> FnLower<'s, 't> {
                         wys_typeck::Effect::Exit => Effect::Exit,
                         wys_typeck::Effect::Python => Effect::Python,
                         wys_typeck::Effect::Llm => Effect::Llm,
+                        wys_typeck::Effect::Fs => Effect::Fs,
+                        wys_typeck::Effect::Env => Effect::Env,
                     })
                     .collect()
             }),
@@ -794,6 +796,8 @@ impl<'s, 't> FnLower<'s, 't> {
                         wys_typeck::Effect::Exit => Effect::Exit,
                         wys_typeck::Effect::Python => Effect::Python,
                         wys_typeck::Effect::Llm => Effect::Llm,
+                        wys_typeck::Effect::Fs => Effect::Fs,
+                        wys_typeck::Effect::Env => Effect::Env,
                     })
                     .collect(),
                 model: a.model.clone(),
@@ -1685,6 +1689,8 @@ impl<'s, 't> FnLower<'s, 't> {
                         | "llm_mock_push"
                         | "audit_events"
                         | "llm_usage"
+                        | "read_file"
+                        | "env"
                 ) =>
             {
                 Some(match callee.name.as_str() {
@@ -1698,6 +1704,8 @@ impl<'s, 't> FnLower<'s, 't> {
                         d
                     }
                     "arg" => self.lower_arg(&args[0], e),
+                    "read_file" => self.lower_read_file(&args[0], e),
+                    "env" => self.lower_env(&args[0], e),
                     "parse_json" => self.lower_parse_json(&args[0], e),
                     "validate" => self.lower_validate(&args[0], e),
                     "llm_generate" => self.lower_llm_generate(&args[0], e),
@@ -2492,6 +2500,96 @@ impl<'s, 't> FnLower<'s, 't> {
         d
     }
 
+    /// `env(name)`（ADR-0034 論点 1）: 値があれば `str`、なければ `None`。ランタイムは 1 回だけ呼ぶ
+    /// （Capability の検査と監査を 1 回にし、2 回の呼び出しの間に値が変わらないように）
+    fn lower_env(&mut self, name: &ast::Expr, e: &ast::Expr) -> TempId {
+        let (u, out) = self.result_union(e);
+        let n = self.expr(name).expect("the name has a value");
+        let v = self.builtin(Builtin::EnvGet, vec![n]);
+        let v_slot = self.hidden_local(Ty::Str);
+        self.emit(Inst::Store {
+            dst: v_slot,
+            src: v,
+        });
+        let found = self.builtin(Builtin::EnvFound, vec![]);
+        let (some_b, none_b, join) = (self.new_block(), self.new_block(), self.new_block());
+        self.terminate(Terminator::Branch {
+            cond: found,
+            then_block: some_b,
+            else_block: none_b,
+        });
+        self.switch_to(some_b);
+        let s = self.temp(Ty::Str);
+        self.emit(Inst::Load {
+            dst: s,
+            src: v_slot,
+        });
+        let v = self.make_union(u, TTy::Str, Some(s));
+        self.emit(Inst::Store { dst: out, src: v });
+        self.terminate(Terminator::Jump(join));
+        self.switch_to(none_b);
+        let v = self.make_union(u, TTy::None, None);
+        self.emit(Inst::Store { dst: out, src: v });
+        self.terminate(Terminator::Jump(join));
+        self.switch_to(join);
+        let d = self.temp(Ty::Union(self.locals[out.0 as usize].union_id()));
+        self.emit(Inst::Load { dst: d, src: out });
+        d
+    }
+
+    /// `read_file(path)`（ADR-0034 論点 1・7・8）: ランタイムが読み、失敗なら `IoError` の `Err`
+    fn lower_read_file(&mut self, path: &ast::Expr, e: &ast::Expr) -> TempId {
+        let TTy::Result(r) = self.ty(e) else {
+            panic!("read_file returns a Result")
+        };
+        let (_, err) = self.sh.types.result_args(r);
+        let union = self.sh.ir_result(r);
+        let TTy::Record(erid) = err else {
+            panic!("IoError is a record")
+        };
+        let record = self.sh.ir_record(erid);
+        let out = self.hidden_local(Ty::Union(union));
+        let p = self.expr(path).expect("the path has a value");
+        let text = self.builtin(Builtin::ReadFile, vec![p]);
+        let text_slot = self.hidden_local(Ty::Str);
+        self.emit(Inst::Store {
+            dst: text_slot,
+            src: text,
+        });
+        let failed = self.builtin(Builtin::IoFailed, vec![]);
+        let (ok_b, err_b, join) = (self.new_block(), self.new_block(), self.new_block());
+        self.terminate(Terminator::Branch {
+            cond: failed,
+            then_block: err_b,
+            else_block: ok_b,
+        });
+        self.switch_to(err_b);
+        let kind = self.builtin(Builtin::IoErrKind, vec![]);
+        let msg = self.builtin(Builtin::IoErrMessage, vec![]);
+        // `IoError` は `LlmError` と同じフィールドの順（kind, message）
+        self.store_llm_error(out, union, record, kind, msg);
+        self.terminate(Terminator::Jump(join));
+        self.switch_to(ok_b);
+        let lt = self.temp(Ty::Str);
+        self.emit(Inst::Load {
+            dst: lt,
+            src: text_slot,
+        });
+        let okv = self.temp(Ty::Union(union));
+        self.emit(Inst::MakeUnion {
+            dst: okv,
+            union,
+            variant: 0,
+            payload: Some(lt),
+        });
+        self.emit(Inst::Store { dst: out, src: okv });
+        self.terminate(Terminator::Jump(join));
+        self.switch_to(join);
+        let d = self.temp(Ty::Union(union));
+        self.emit(Inst::Load { dst: d, src: out });
+        d
+    }
+
     /// `parse_scalar(s)`: ランタイムで種類を判定し（0 = int、1 = bool、2 = str、3 = null）、該当する値を詰める。
     fn lower_parse_scalar(&mut self, text: &ast::Expr, _e: &ast::Expr) -> TempId {
         let u = TTy::Unknown;
@@ -3096,6 +3194,8 @@ impl<'s, 't> FnLower<'s, 't> {
                     | "py_import"
                     | "py_value"
                     | "range"
+                    | "read_file"
+                    | "env"
             )
     }
 

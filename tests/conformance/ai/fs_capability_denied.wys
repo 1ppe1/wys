@@ -1,0 +1,20 @@
+# fs のない agent の本体から read_file を呼ぶと、コンパイルは通り、実行時に Err(denied) になる（ADR-0034 論点 3・4）
+# expect-stdout: denied
+# expect-stdout: capability_denied capability fs is not granted
+@agent(capabilities=["io", "llm"])
+async def reader() -> Result[str, LlmError] uses io, llm, fs:
+    match read_file("/dev/null"):
+        case Ok(_):
+            print("read")
+        case Err(e):
+            print(e.kind)
+    return Ok("done")
+
+async def main() -> None uses io, llm, fs:
+    match await reader():
+        case Ok(_):
+            pass
+        case Err(e):
+            print(e.kind)
+    for ev in audit_events():
+        print(ev.kind + " " + ev.detail)

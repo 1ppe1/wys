@@ -438,6 +438,12 @@ fn keeps_places(inst: &Inst) -> bool {
                 | Builtin::AgentExit
                 | Builtin::ToolErr
                 | Builtin::ToolArgsRejected
+                | Builtin::ReadFile
+                | Builtin::IoFailed
+                | Builtin::IoErrKind
+                | Builtin::IoErrMessage
+                | Builtin::EnvGet
+                | Builtin::EnvFound
         ),
         _ => true,
     }

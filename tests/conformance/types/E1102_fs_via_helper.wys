@@ -1,0 +1,15 @@
+# uses pure のツールが、補助関数を経由して read_file（Effect fs）を呼ぶと E1102（ADR-0034 論点 2）
+# expect-error: E1102 12:12
+def load() -> str:
+    match read_file("x"):
+        case Ok(t):
+            return t
+        case Err(_):
+            return ""
+
+@tool(description="Load.")
+def tool_load() -> str uses pure:
+    return load()
+
+def main() -> None:
+    pass

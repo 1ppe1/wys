@@ -1,0 +1,6 @@
+# IoError は組み込みの型の名前で、利用者の型として定義できない（ADR-0034 論点 11）
+# expect-error: E0209 3:6
+type IoError = {code: int}
+
+def main() -> None:
+    pass

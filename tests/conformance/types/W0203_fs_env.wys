@@ -1,0 +1,9 @@
+# 宣言したが使わない fs / env は警告（W0203、ADR-0024 論点 7・ADR-0034）
+# expect-warning: W0203 5:37
+# expect-warning: W0203 5:41
+# expect-stdout: 1
+def report(n: int) -> None uses io, fs, env:
+    print(n)
+
+def main() -> None uses io, fs, env:
+    report(1)

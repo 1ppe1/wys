@@ -1,0 +1,9 @@
+# 配備時に WYS_CAPABILITIES で fs を外すと、根の read_file も Err(denied)（ADR-0034 論点 5）
+# expect-env: WYS_CAPABILITIES=io,llm
+# expect-stdout: denied
+def main() -> None uses io, fs:
+    match read_file("/dev/null"):
+        case Ok(_):
+            print("read")
+        case Err(e):
+            print(e.kind)

@@ -187,6 +187,12 @@ declare void @wys_json_parse(ptr, ptr)
 declare zeroext i1 @wys_json_failed()
 declare ptr @wys_json_err_message()
 declare i64 @wys_json_err_offset()
+declare ptr @wys_read_file(ptr)
+declare zeroext i1 @wys_io_failed()
+declare ptr @wys_io_err_kind()
+declare ptr @wys_io_err_message()
+declare ptr @wys_env(ptr)
+declare zeroext i1 @wys_env_found()
 declare void @wys_schema_fail(ptr, i64, i64)
 declare void @wys_schema_path_index(i64)
 declare void @wys_schema_path_field(ptr, i64)
@@ -467,6 +473,8 @@ fn effect_bit(e: Effect) -> u64 {
         Effect::Exit => 2,
         Effect::Python => 4,
         Effect::Llm => 8,
+        Effect::Fs => 16,
+        Effect::Env => 32,
     }
 }
 
@@ -2160,6 +2168,30 @@ fn emit_function(out: &mut String, p: &Program, f: &Function, drops: &DropInfo) 
                             Builtin::LlmSchemaRejected => ("ptr", "@wys_llm_schema_rejected"),
                             Builtin::UsageJson => ("ptr", "@wys_usage_json"),
                             _ => ("ptr", "@wys_audit_json"),
+                        };
+                        let _ = writeln!(out, "  {d} = call {ret} {sym}()");
+                    }
+                    Callee::Builtin(b @ (Builtin::ReadFile | Builtin::EnvGet)) => {
+                        let d = t(dst.expect("read_file and env return a value"));
+                        let sym = if *b == Builtin::ReadFile {
+                            "@wys_read_file"
+                        } else {
+                            "@wys_env"
+                        };
+                        let _ = writeln!(out, "  {d} = call ptr {sym}(ptr {})", t(args[0]));
+                    }
+                    Callee::Builtin(
+                        b @ (Builtin::IoFailed
+                        | Builtin::IoErrKind
+                        | Builtin::IoErrMessage
+                        | Builtin::EnvFound),
+                    ) => {
+                        let d = t(dst.expect("io builtins return a value"));
+                        let (ret, sym) = match b {
+                            Builtin::IoFailed => ("zeroext i1", "@wys_io_failed"),
+                            Builtin::IoErrKind => ("ptr", "@wys_io_err_kind"),
+                            Builtin::IoErrMessage => ("ptr", "@wys_io_err_message"),
+                            _ => ("zeroext i1", "@wys_env_found"),
                         };
                         let _ = writeln!(out, "  {d} = call {ret} {sym}()");
                     }

@@ -1,0 +1,17 @@
+# `wys explain` のスナップショット: Effect `fs` / `env` の宣言と推論（ADR-0034 論点 2）
+# expect-stdout: none
+def load(path: str) -> str uses fs:
+    match read_file(path):
+        case Ok(t):
+            return t
+        case Err(e):
+            return e.kind
+
+def home() -> None:
+    v = env("WYS_TEST_SURELY_UNSET_9F2C")
+    if v is None:
+        print("none")
+
+def main() -> None uses io, fs, env:
+    load("/dev/null")
+    home()
