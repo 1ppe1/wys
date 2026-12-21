@@ -1,13 +1,11 @@
-# 型付きの抽出: 請求書の文面から、決まった形のレコードを取り出す（llm_generate[T]）。
+# 型付きの抽出: 請求書のファイルを読み、決まった形のレコードを取り出す（read_file と llm_generate[T]）。
 # モデルの出力は Invoice として検証され、合わなければ Err(kind="schema") になる。
 #
-#   WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> wys run examples/agents/extract/main.wys
-#   WYS_LLM_PROVIDER=replay:examples/agents/extract/recording.jsonl wys run examples/agents/extract/main.wys
+#   WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> wys run examples/agents/extract/main.wys -- examples/agents/extract/invoice.txt
+#   WYS_LLM_PROVIDER=replay:examples/agents/extract/recording.jsonl wys run examples/agents/extract/main.wys -- examples/agents/extract/invoice.txt
+#   wys test examples/agents/extract/main.wys
 type LineItem = {description: str, amount_cents: int}
 type Invoice = {vendor: str, due_date: str, items: list[LineItem], total_cents: int}
-
-def invoice_text() -> str:
-    return "INVOICE #2026-114 from Northwind Paper Co. Payment due 2026-12-15. 3 boxes of A4 paper: $45.00. Delivery: $12.50. Total due: $57.50."
 
 async def extract(text: str) -> Result[Invoice, LlmError] uses llm:
     req = LlmRequest(
@@ -18,18 +16,71 @@ async def extract(text: str) -> Result[Invoice, LlmError] uses llm:
     )
     return await llm_generate[Invoice](req)
 
-async def main() -> None uses io, llm:
-    match await extract(invoice_text()):
-        case Ok(inv):
-            print("vendor: " + inv.vendor)
-            print("due: " + inv.due_date)
-            sum = 0
-            for item in inv.items:
-                print("- " + item.description + ": " + to_json(item.amount_cents))
-                sum = sum + item.amount_cents
-            if sum == inv.total_cents:
-                print("total: " + to_json(inv.total_cents) + " (matches the items)")
-            else:
-                print("total: " + to_json(inv.total_cents) + " (items add up to " + to_json(sum) + ")")
+# 合計は項目から計算し直して確かめる（モデルの出力を信頼しない）。
+def report(inv: Invoice) -> str:
+    out = "vendor: " + inv.vendor + "\ndue: " + inv.due_date
+    sum = 0
+    for item in inv.items:
+        out = out + "\n- " + item.description + ": " + to_json(item.amount_cents)
+        sum = sum + item.amount_cents
+    if sum == inv.total_cents:
+        return out + "\ntotal: " + to_json(inv.total_cents) + " (matches the items)"
+    return out + "\ntotal: " + to_json(inv.total_cents) + " (items add up to " + to_json(sum) + ")"
+
+async def main() -> None uses io, llm, fs:
+    path = arg(0)
+    if path is None:
+        print("usage: wys run examples/agents/extract/main.wys -- <invoice file>")
+        return
+    match read_file(path):
+        case Ok(text):
+            match await extract(text):
+                case Ok(inv):
+                    print(report(inv))
+                case Err(e):
+                    print("error " + e.kind + ": " + e.message)
         case Err(e):
-            print("error " + e.kind + ": " + e.message)
+            print("cannot read " + path + ": " + e.kind)
+
+# テスト（wys test）。応答は test_* の中で llm_mock_push し、main には書かない（ADR-0033）。
+async def test_extract_returns_a_typed_invoice() -> None uses llm:
+    llm_mock_push(
+        MockResponse(
+            text="{\"vendor\": \"V\", \"due_date\": \"2026-01-31\", \"items\": [{\"description\": \"a\", \"amount_cents\": 100}], \"total_cents\": 100}",
+            tool_calls=[],
+            input_tokens=1,
+            output_tokens=1,
+            latency_ms=0
+        )
+    )
+    match await extract("an invoice"):
+        case Ok(inv):
+            assert(inv.vendor == "V")
+            assert(report(inv) == "vendor: V\ndue: 2026-01-31\n- a: 100\ntotal: 100 (matches the items)")
+        case Err(_e):
+            assert(False)
+
+async def test_extract_rejects_output_of_the_wrong_shape() -> None uses llm:
+    llm_mock_push(
+        MockResponse(
+            text="{\"vendor\": \"V\"}",
+            tool_calls=[],
+            input_tokens=1,
+            output_tokens=1,
+            latency_ms=0
+        )
+    )
+    match await extract("an invoice"):
+        case Ok(_inv):
+            assert(False)
+        case Err(e):
+            assert(e.kind == "schema")
+
+def test_report_flags_a_total_that_does_not_add_up() -> None:
+    inv = Invoice(
+        vendor="V",
+        due_date="d",
+        items=[LineItem(description="a", amount_cents=100)],
+        total_cents=150
+    )
+    assert(report(inv) == "vendor: V\ndue: d\n- a: 100\ntotal: 150 (items add up to 100)")

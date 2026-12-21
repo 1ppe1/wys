@@ -2648,20 +2648,26 @@ fn oversized_provider_replies_are_refused() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// `examples/agents/<name>/main.wys` を、同じディレクトリの `recording.jsonl` の再生で実行する。
-/// 記録はテスト用のプロバイダ（`fake_provider.sh`）で作ったもので、実際のモデルの出力ではない。
-fn run_agent_example(name: &str) -> String {
-    let dir = format!(
+fn agent_example_dir(name: &str) -> String {
+    format!(
         "{}/../../examples/agents/{name}",
         env!("CARGO_MANIFEST_DIR")
-    );
-    let provider = format!("replay:{dir}/recording.jsonl");
+    )
+}
+
+/// `examples/agents/<name>/main.wys` を、`provider`（`replay:` か `mock:`）で実行する。
+/// 引数はディレクトリの中のファイル名（`-- <dir>/<file>` として渡す）。
+fn run_agent_example_with(name: &str, provider: &str, files: &[&str]) -> String {
+    let dir = agent_example_dir(name);
+    let mut args = vec!["run".to_string(), format!("{dir}/main.wys")];
+    if !files.is_empty() {
+        args.push("--".to_string());
+        args.extend(files.iter().map(|f| format!("{dir}/{f}")));
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = cli_env(
-        &["run", &format!("{dir}/main.wys")],
-        &[
-            ("WYS_LLM_PROVIDER", provider.as_str()),
-            ("WYS_VIRTUAL_TIME", "1"),
-        ],
+        &args,
+        &[("WYS_LLM_PROVIDER", provider), ("WYS_VIRTUAL_TIME", "1")],
     );
     assert_eq!(
         out.status.code(),
@@ -2672,42 +2678,111 @@ fn run_agent_example(name: &str) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+/// 同じディレクトリの `recording.jsonl` の再生で実行する。記録は `replies.jsonl` を `mock:` で返して作ったもので、
+/// 実際のモデルの出力ではない（ADR-0033）。
+fn run_agent_example(name: &str, files: &[&str]) -> String {
+    let provider = format!("replay:{}/recording.jsonl", agent_example_dir(name));
+    run_agent_example_with(name, &provider, files)
+}
+
+const AGENT_EXAMPLES: [(&str, &[&str]); 3] = [
+    ("extract", &["invoice.txt"]),
+    ("budget", &[]),
+    ("refund", &["message.txt"]),
+];
+
 #[test]
 fn agent_example_extract_validates_the_typed_output() {
     assert_eq!(
-        run_agent_example("extract"),
+        run_agent_example("extract", &["invoice.txt"]),
         "vendor: Northwind Paper Co.\ndue: 2026-12-15\n- A4 paper, 3 boxes: 4500\n- Delivery: 1250\ntotal: 5750 (matches the items)\n"
     );
+}
+
+/// ファイルが読めなければ、モデルを呼ばずに理由を出す（`read_file` の `Err`）。
+#[test]
+fn agent_example_extract_reports_a_missing_file() {
+    let out = run_agent_example_with(
+        "extract",
+        "mock:/nonexistent/replies.jsonl",
+        &["no_such.txt"],
+    );
+    assert!(out.starts_with("cannot read "), "{out}");
+    assert!(out.ends_with("no_such.txt: not_found\n"), "{out}");
 }
 
 #[test]
 fn agent_example_budget_stops_the_agent() {
     assert_eq!(
-        run_agent_example("budget"),
+        run_agent_example("budget", &[]),
         "stopped: budget\n0 llm_called\n1 tool_called lookup\n2 llm_called\n3 tool_called lookup\n4 llm_called\n5 budget_exceeded lookup\n"
     );
 }
 
-/// ADR-0033 論点 1 の書き方: テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない。
-/// 同じ 1 つのファイルが、`wys test`（既定のモック）と `wys run`（`replay:`）の両方で動く。
-const BUDGET_TEST: &str = "
-async def test_researcher_answers() -> None uses llm:
-    llm_mock_push(MockResponse(text=\"{\\\"city\\\": \\\"Springfield\\\", \\\"population\\\": 1}\", tool_calls=[], input_tokens=1, output_tokens=1, latency_ms=0))
-    match await researcher(\"q\"):
-        case Ok(a):
-            assert(a.city == \"Springfield\")
-        case Err(e):
-            assert(False)
-";
-
-fn budget_with_test() -> (PathBuf, String) {
-    let dir = format!(
-        "{}/../../examples/agents/budget",
-        env!("CARGO_MANIFEST_DIR")
+/// 承認の要るツールは、既定（`WYS_APPROVAL` なし）では拒否される。返金したかはモデルの答えではなく監査で確かめる。
+#[test]
+fn agent_example_refund_is_denied_by_default() {
+    let out = run_agent_example("refund", &["message.txt"]);
+    assert!(
+        out.contains("refund issued: no (approval_denied)\n"),
+        "{out}"
     );
-    let src = std::fs::read_to_string(format!("{dir}/main.wys")).unwrap() + BUDGET_TEST;
+}
+
+/// `mock:` は要求を照合しないので、同じ応答で承認した場合の経路も動かせる。
+#[test]
+fn agent_example_refund_runs_the_tool_when_allowed() {
+    let dir = agent_example_dir("refund");
+    let out = cli_env(
+        &[
+            "run",
+            &format!("{dir}/main.wys"),
+            "--",
+            &format!("{dir}/message.txt"),
+        ],
+        &[
+            ("WYS_LLM_PROVIDER", &format!("mock:{dir}/replies.jsonl")),
+            ("WYS_APPROVAL", "allow"),
+            ("WYS_VIRTUAL_TIME", "1"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(stdout.contains("refund issued: yes\n"), "{stdout}");
+}
+
+/// 同梱の記録は `replies.jsonl` から作ったもので、`mock:` と `replay:` で同じ結果になる。
+#[test]
+fn agent_example_recordings_match_their_replies() {
+    for (name, files) in AGENT_EXAMPLES {
+        let mock = format!("mock:{}/replies.jsonl", agent_example_dir(name));
+        assert_eq!(
+            run_agent_example_with(name, &mock, files),
+            run_agent_example(name, files),
+            "{name}"
+        );
+    }
+}
+
+/// どの例も、同じファイルの `test_*` が `wys test`（既定のモック）で通る（ADR-0033 論点 1）。
+#[test]
+fn agent_examples_pass_their_own_tests() {
+    for (name, _) in AGENT_EXAMPLES {
+        let path = format!("{}/main.wys", agent_example_dir(name));
+        let out = cli_env(&["test", &path], &[("WYS_VIRTUAL_TIME", "1")]);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{name}: {stdout}");
+        assert!(stdout.contains(" ... ok"), "{name}: {stdout}");
+        assert!(!stdout.contains("FAILED"), "{name}: {stdout}");
+    }
+}
+
+/// ADR-0033 論点 1 の書き方: テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない。
+/// `examples/agents/budget/main.wys` は、`wys test`（既定のモック）と `wys run`（`replay:`）の両方で動く。
+fn budget_with_test() -> (PathBuf, String) {
+    let dir = agent_example_dir("budget");
     (
-        scratch("budget_with_test", &src),
+        PathBuf::from(format!("{dir}/main.wys")),
         format!("replay:{dir}/recording.jsonl"),
     )
 }

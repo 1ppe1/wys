@@ -3,6 +3,7 @@
 #
 #   WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> wys run examples/agents/budget/main.wys
 #   WYS_LLM_PROVIDER=replay:examples/agents/budget/recording.jsonl wys run examples/agents/budget/main.wys
+#   wys test examples/agents/budget/main.wys
 type Answer = {city: str, population: int}
 
 @tool(description="Look up a fact about a city. Returns a short sentence.")
@@ -31,3 +32,37 @@ async def main() -> None uses io, llm:
                 print(to_json(ev.seq) + " " + ev.kind + " " + ev.tool)
             case None:
                 print(to_json(ev.seq) + " " + ev.kind)
+
+# テスト（wys test）。応答は test_* の中で llm_mock_push し、main には書かない（ADR-0033）。
+async def test_researcher_answers() -> None uses llm:
+    llm_mock_push(
+        MockResponse(
+            text="{\"city\": \"Springfield\", \"population\": 1}",
+            tool_calls=[],
+            input_tokens=1,
+            output_tokens=1,
+            latency_ms=0
+        )
+    )
+    match await researcher("q"):
+        case Ok(a):
+            assert(a.city == "Springfield")
+        case Err(_e):
+            assert(False)
+
+async def test_researcher_stops_at_the_tool_budget() -> None uses llm:
+    for _i in range(3):
+        llm_mock_push(
+            MockResponse(
+                text="",
+                tool_calls=[MockToolCall(name="lookup", args_json="{\"city\": \"Springfield\"}")],
+                input_tokens=1,
+                output_tokens=1,
+                latency_ms=0
+            )
+        )
+    match await researcher("q"):
+        case Ok(_a):
+            assert(False)
+        case Err(e):
+            assert(e.kind == "budget")
