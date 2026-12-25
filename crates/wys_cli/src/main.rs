@@ -7,6 +7,7 @@
 
 mod eval;
 mod llm_proxy;
+mod openai_proxy;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -30,6 +31,8 @@ usage:
   wys lsp                                 run the language server on stdin/stdout (diagnostics)
   wys llm-proxy                           serve LLM requests as JSON lines on stdin/stdout
                                           using the Anthropic API (ANTHROPIC_API_KEY)
+  wys llm-proxy-openai                    the same with an OpenAI-compatible API
+                                          (WYS_LLM_OPENAI_BASE_URL, OPENAI_API_KEY)
   wys version [--format text|json]        print the version, commit, target and rustc (also --version)
 ";
 
@@ -80,8 +83,16 @@ fn run_cli(args: &[String]) -> Result<ExitCode, String> {
         println!("{}", version_text());
         return Ok(ExitCode::SUCCESS);
     }
-    if cmd == "llm-proxy" {
-        llm_proxy::run()?;
+    if cmd == "llm-proxy" || cmd == "llm-proxy-openai" {
+        // 余分な引数は拒否する（ADR-0035 論点 1）
+        if !rest.is_empty() {
+            return Err(format!("{cmd} takes no arguments"));
+        }
+        if cmd == "llm-proxy" {
+            llm_proxy::run()?;
+        } else {
+            openai_proxy::run()?;
+        }
         return Ok(ExitCode::SUCCESS);
     }
     if cmd == "eval" {

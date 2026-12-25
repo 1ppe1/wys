@@ -10,7 +10,7 @@ use crate::{Header, ai, embed};
 const MAX_FILE: u64 = 16 << 20;
 
 /// 環境変数で読ませない名前: proxy が読む API キー（ADR-0034 論点 9。事故を減らすための拒否で、保証ではない）
-const PROTECTED_NAMES: &[&str] = &["ANTHROPIC_API_KEY"];
+const PROTECTED_NAMES: &[&str] = &["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
 
 #[cfg(target_os = "linux")]
 const O_NONBLOCK: i32 = 0o4000;

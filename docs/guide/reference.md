@@ -64,8 +64,9 @@ AI SDK の型（`LlmRequest`、`Message`、`LlmError`、`IoError`（`LlmError` �
 
 | 変数 | 内容 |
 |---|---|
-| `WYS_LLM_PROVIDER` | 未設定 = モック / `anthropic` / `cmd:<path>` / `replay:<path>` / `mock:<path>`（応答のファイル。ADR-0033） |
-| `WYS_LLM_MODEL`、`WYS_LLM_PROXY` | 既定のモデル、proxy（`wys` の実行ファイル）の場所 |
+| `WYS_LLM_PROVIDER` | 未設定 = モック / `anthropic` / `openai`（OpenAI 互換の API。ADR-0035）/ `cmd:<path>` / `replay:<path>` / `mock:<path>`（応答のファイル。ADR-0033） |
+| `WYS_LLM_MODEL`、`WYS_LLM_PROXY` | 既定のモデル（`openai` では必須）、proxy（`wys` の実行ファイル）の場所 |
+| `WYS_LLM_OPENAI_BASE_URL` | `openai` の接続先（既定 `https://api.openai.com/v1`。`http://` は手元のマシンだけ） |
 | `WYS_CAPABILITIES` | 実行時の Capability を縮める（例 `io,llm`） |
 | `WYS_APPROVAL` | `deny`（既定）/ `allow` / `prompt` |
 | `WYS_AUDIT`、`WYS_TRACE`、`WYS_TRACE_CONTENT` | 監査とトレースの出力先（`<path>` か `stderr`）、トレースに本文を含める |

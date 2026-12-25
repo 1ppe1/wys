@@ -1161,6 +1161,7 @@ fn provider_kind() -> &'static str {
     {
         "" => "mock",
         "anthropic" => "anthropic",
+        "openai" => "openai",
         v if v.starts_with("cmd:") => "cmd",
         v if v.starts_with("replay:") => "replay",
         // ファイルのモックは、ランタイムの中のモックと同じ値（実際のモデルの出力と取り違えないように。ADR-0033 論点 4 (e)）
@@ -1470,11 +1471,14 @@ fn exchange(
         let setting = std::env::var("WYS_LLM_PROVIDER").unwrap_or_default();
         let (program, args): (String, &[&str]) = if setting == "anthropic" {
             (proxy_program(s), &["llm-proxy"])
+        } else if setting == "openai" {
+            // 別の副コマンド（古い `wys` では未知のコマンドとして失敗する。ADR-0035 論点 1）
+            (proxy_program(s), &["llm-proxy-openai"])
         } else if let Some(path) = setting.strip_prefix("cmd:") {
             (path.to_string(), &[])
         } else {
             s.provider = Provider::Broken(format!(
-                "unknown WYS_LLM_PROVIDER value `{setting}` (use anthropic, cmd:<path>, mock:<path> or replay:<path>)"
+                "unknown WYS_LLM_PROVIDER value `{setting}` (use anthropic, openai, cmd:<path>, mock:<path> or replay:<path>)"
             ));
             return exchange(s, line);
         };

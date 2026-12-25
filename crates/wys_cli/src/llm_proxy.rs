@@ -18,7 +18,7 @@ const API_VERSION: &str = "2026-10-21";
 const DEFAULT_MODEL: &str = "claude-opus-5-5";
 const DEFAULT_MAX_TOKENS: i64 = 16000;
 /// 要求全体のソケットのタイムアウトの上限（要求の `timeout_ms` があれば小さいほう。論点 5）
-const MAX_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const MAX_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// ランタイムの会話を Messages API の `messages` にする。続くツールの結果は 1 つの `user` の発話にまとめる
 /// （1 つの `assistant` の発話のすべての `tool_use` の結果は、次の 1 つの発話に入れる）。
@@ -188,7 +188,7 @@ fn reply_line(resp: &serde_json::Value, model: &str) -> serde_json::Value {
 }
 
 /// 要求全体のタイムアウト: 要求の `timeout_ms`（agent の残り時間。0 = なし）と上限の小さいほう。
-fn request_timeout(req: &serde_json::Value) -> Duration {
+pub(crate) fn request_timeout(req: &serde_json::Value) -> Duration {
     match req["timeout_ms"].as_u64().filter(|&t| t > 0) {
         Some(t) => Duration::from_millis(t).min(MAX_TIMEOUT),
         None => MAX_TIMEOUT,

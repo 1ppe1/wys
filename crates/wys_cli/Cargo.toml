@@ -19,6 +19,8 @@ wys_explain = { path = "../wys_explain" }
 wys_lsp = { path = "../wys_lsp" }
 # `wys llm-proxy`（PoC4、M5 T1）: 実プロバイダへの HTTPS。生成した実行ファイルは依存しない（AC-004）
 ureq = "2"
+# `wys llm-proxy-openai` の接続先の検証（ADR-0035 論点 2）。ureq が既に依存している版
+url = "2"
 serde_json = "1"
 
 [dev-dependencies]

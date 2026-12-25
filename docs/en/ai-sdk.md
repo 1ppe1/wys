@@ -114,6 +114,18 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<model name> wys run program.wys
 
 Setting a real provider for a program that uses `llm_mock_push` is a runtime error, so that tests and production are not mixed. Real providers cost money.
 
+Use `openai` for OpenAI-compatible APIs (OpenAI, or a local Ollama or vLLM server; ADR-0035). The model name is required. A local server (`localhost`, `127.0.0.1`, `::1`) needs no key and may use `http://`. Any other endpoint must use `https://` and needs `OPENAI_API_KEY`:
+
+```sh
+# A local Ollama server (no cost, no key)
+WYS_LLM_PROVIDER=openai WYS_LLM_OPENAI_BASE_URL=http://localhost:11434/v1 WYS_LLM_MODEL=<model name> wys run program.wys
+# OpenAI
+export OPENAI_API_KEY=...               # read only by the proxy (wys llm-proxy-openai)
+WYS_LLM_PROVIDER=openai WYS_LLM_MODEL=<model name> wys run program.wys
+```
+
+`openai` does not compute costs, so an agent with `max_cost_usd` stops because its cost is unknown. If the output type contains `dict` or `Unknown`, the server cannot be made to enforce the schema, and `Err(kind="schema")` may become more frequent (the runtime always validates the output).
+
 ### Tests and production in one file
 
 Push the test responses with `llm_mock_push` inside `test_*` functions, not in `main` (ADR-0033). `wys test` runs each test function in its own process and does not call `main`, so the same file works both ways:
