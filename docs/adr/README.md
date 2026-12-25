@@ -48,7 +48,7 @@
 | [0032](0032-homebrew-tap-and-editor-extension.md) | Homebrew の tap と、VS Code の拡張の配布（ADR-0030 論点 1 を一部置き換え） | Accepted | 2026-11-17 |
 | [0033](0033-test-mocks-and-mock-file-provider.md) | テストのモックと本番を 1 つのファイルに書く、ファイルのモック（`mock:`）、モデルなしの記録（ADR-0022 論点 10・ADR-0025 論点 6〜11 に足す） | Accepted | 2026-12-09 |
 | [0034](0034-read-file-env-and-capabilities.md) | `read_file` / `env` と、`fs` / `env` の Effect・Capability（ADR-0014 論点 1・ADR-0023 論点 7・ADR-0024 論点 13 に足す） | Accepted | 2026-12-09 |
-| [0035](0035-openai-compatible-provider.md) | OpenAI 互換のプロバイダ（`WYS_LLM_PROVIDER=openai`、`wys llm-proxy --api openai`。入れるかどうかもこの ADR で判断する） | Proposed | 2026-12-25 |
+| [0035](0035-openai-compatible-provider.md) | OpenAI 互換のプロバイダ（`WYS_LLM_PROVIDER=openai`、`wys llm-proxy-openai`。入れるかどうかもこの ADR で判断する） | Proposed | 2026-12-25 |
 
 ## 未決定事項との対応
 
