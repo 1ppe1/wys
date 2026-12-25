@@ -49,6 +49,7 @@ WYS_LLM_PROVIDER=mock:tests/conformance/ai/replies/text.jsonl target/debug/wys r
 target/debug/wys run examples/agent_demo.wys                  # @tool / @agent と llm_generate[T]（既定のプロバイダはモック。CI はネットワークに出ない）
 WYS_APPROVAL=allow target/debug/wys run examples/agent_demo.wys   # 承認の方針: deny（既定）/ allow / prompt（stdin から 1 行読む）
 scripts/llm-smoke.sh   # 実プロバイダ（WYS_LLM_PROVIDER=anthropic、wys llm-proxy）と 1 往復。ANTHROPIC_API_KEY は各自の環境で。費用がかかる。cmd:<path> で任意のコマンドも使える
+WYS_LLM_PROVIDER=openai scripts/llm-smoke.sh   # OpenAI 互換の API（ADR-0035）。WYS_LLM_MODEL は必須。手元の Ollama なら WYS_LLM_OPENAI_BASE_URL=http://localhost:11434/v1 でキーなし
 target/debug/wys explain examples/fib.wys   # 型・絞り込み・ARC 操作の理由を JSON で（ADR-0017）
 target/debug/wys explain E0201              # エラーコードの説明
 target/debug/wys lsp                        # LSP のサーバー（stdio。診断・ホバー・定義ジャンプ・quickfix・整形。ADR-0026）

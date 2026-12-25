@@ -1,6 +1,6 @@
 # AI SDK
 
-> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `2856769`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/guide/ai-sdk.md](../guide/ai-sdk.md) as of commit `b43d9be`. The Japanese document is the source of truth (ADR-0031).
 
 The AI features of `wys` are written with standard functions and decorators (`@tool` / `@agent`), not with dedicated syntax (ADR-0022). LLM output and tool results are not trusted, and capabilities, approvals, and budgets are **enforced by the runtime**, not by instructions in a prompt. The design is described in `docs/design/ai-sdk.md` (Japanese), and the scope of the guarantees in [Security](security.md).
 
@@ -113,6 +113,18 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<model name> wys run program.wys
 ```
 
 Setting a real provider for a program that uses `llm_mock_push` is a runtime error, so that tests and production are not mixed. Real providers cost money.
+
+Use `openai` for OpenAI-compatible APIs (OpenAI, or a local Ollama or vLLM server; ADR-0035). The model name is required. A local server (`localhost`, `127.0.0.1`, `::1`) needs no key and may use `http://`. Any other endpoint must use `https://` and needs `OPENAI_API_KEY`:
+
+```sh
+# A local Ollama server (no cost, no key)
+WYS_LLM_PROVIDER=openai WYS_LLM_OPENAI_BASE_URL=http://localhost:11434/v1 WYS_LLM_MODEL=<model name> wys run program.wys
+# OpenAI
+export OPENAI_API_KEY=...               # read only by the proxy (wys llm-proxy-openai)
+WYS_LLM_PROVIDER=openai WYS_LLM_MODEL=<model name> wys run program.wys
+```
+
+`openai` does not compute costs, so an agent with `max_cost_usd` stops because its cost is unknown. If the output type contains `dict` or `Unknown`, the server cannot be made to enforce the schema, and `Err(kind="schema")` may become more frequent (the runtime always validates the output).
 
 ### Tests and production in one file
 

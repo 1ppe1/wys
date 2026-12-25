@@ -112,6 +112,18 @@ WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> wys run program.wys
 
 `llm_mock_push` を使うプログラムに実プロバイダを設定すると実行時エラーになる（テストと本番を混ぜない）。費用がかかる。
 
+OpenAI 互換の API（OpenAI、手元の Ollama・vLLM など）には `openai` でつなぐ（ADR-0035）。モデル名は必ず指定する。手元のサーバー（`localhost`・`127.0.0.1`・`::1`）ならキーは要らず、`http://` も使える。ほかの接続先は `https://` だけで、`OPENAI_API_KEY` が要る:
+
+```sh
+# 手元の Ollama（費用もキーも要らない）
+WYS_LLM_PROVIDER=openai WYS_LLM_OPENAI_BASE_URL=http://localhost:11434/v1 WYS_LLM_MODEL=<モデル名> wys run program.wys
+# OpenAI
+export OPENAI_API_KEY=...               # proxy（wys llm-proxy-openai）だけが読む
+WYS_LLM_PROVIDER=openai WYS_LLM_MODEL=<モデル名> wys run program.wys
+```
+
+`openai` は費用を計算しないので、`max_cost_usd` を付けた agent は「費用が分からない」として止まる。出力の型に `dict` や `Unknown` を含むと、サーバーにスキーマを強制させられず、`Err(kind="schema")` が増えることがある（出力は常にランタイムが検証する）。
+
 ### テストと本番を 1 つのファイルに書く
 
 テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない（ADR-0033）。`wys test` はテスト関数を 1 つずつ別のプロセスで動かし、`main` を呼ばないので、同じファイルが次の両方で動く。

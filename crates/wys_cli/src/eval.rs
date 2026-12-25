@@ -18,9 +18,13 @@ fn is_ai_env(name: &str) -> bool {
         )
 }
 
-/// `--record` のときに残す、プロバイダの設定（環境のプロバイダで実行する）。
+/// `--record` のときに残す、プロバイダの設定（環境のプロバイダで実行する）。接続先を外すと、手元のサーバーの
+/// つもりの記録が既定の OpenAI に送られる（ADR-0035 論点 8）。
 fn is_provider_env(name: &str) -> bool {
-    matches!(name, "WYS_LLM_PROVIDER" | "WYS_LLM_MODEL" | "WYS_LLM_PROXY")
+    matches!(
+        name,
+        "WYS_LLM_PROVIDER" | "WYS_LLM_MODEL" | "WYS_LLM_PROXY" | "WYS_LLM_OPENAI_BASE_URL"
+    )
 }
 
 struct TestResult {
@@ -284,4 +288,22 @@ fn run_case(dir: &Path, record: bool) -> Result<CaseResult, String> {
         name,
         tests: results,
     })
+}
+
+#[cfg(test)]
+mod provider_env_tests {
+    use super::*;
+
+    #[test]
+    fn record_keeps_the_provider_settings_including_the_openai_base_url() {
+        for k in [
+            "WYS_LLM_PROVIDER",
+            "WYS_LLM_MODEL",
+            "WYS_LLM_PROXY",
+            "WYS_LLM_OPENAI_BASE_URL",
+        ] {
+            assert!(is_ai_env(k) && is_provider_env(k), "{k}");
+        }
+        assert!(is_ai_env("WYS_LLM_RECORD") && !is_provider_env("WYS_LLM_RECORD"));
+    }
 }

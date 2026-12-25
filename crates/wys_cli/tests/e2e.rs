@@ -1375,8 +1375,8 @@ async def main() -> None uses io, llm:
             "provider: cannot start the provider `/nonexistent/provider`",
         ),
         (
-            "openai",
-            "provider: unknown WYS_LLM_PROVIDER value `openai` (use anthropic, cmd:<path>, mock:<path> or replay:<path>)",
+            "gemini",
+            "provider: unknown WYS_LLM_PROVIDER value `gemini` (use anthropic, openai, cmd:<path>, mock:<path> or replay:<path>)",
         ),
         // 実行できないファイル（起動の前に確かめる。エミュレーションの下でも同じ結果になる）
         (
@@ -2965,7 +2965,7 @@ fn mock_file_errors_name_the_cause() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
-        stdout.contains("(use anthropic, cmd:<path>, mock:<path> or replay:<path>)"),
+        stdout.contains("(use anthropic, openai, cmd:<path>, mock:<path> or replay:<path>)"),
         "{stdout}"
     );
 }
@@ -3053,4 +3053,327 @@ fn read_file_limits_and_fifo() {
         assert_eq!(out.status.code(), Some(0), "{}", file.display());
     }
     let _ = std::fs::remove_file(&fifo);
+}
+
+/// テスト用の OpenAI 互換サーバー（ADR-0035 論点 10）: `127.0.0.1` で待ち、`replies` を 1 つずつ返す。
+/// 受け取った要求（ヘッダの行と本文）を返す。CI はネットワークに出ない。
+fn fake_openai_server(
+    replies: Vec<(u16, String)>,
+) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!(
+        "http://127.0.0.1:{}/v1",
+        listener.local_addr().unwrap().port()
+    );
+    let handle = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        // テストが固まらないように、接続と読み込みに期限を付ける（Fable のレビュー）
+        listener.set_nonblocking(true).unwrap();
+        for (status, body) in replies {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let stream = loop {
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        assert!(std::time::Instant::now() < deadline, "no request came");
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    Err(e) => panic!("{e}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+                .unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut head = String::new();
+            let mut len = 0usize;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    len = v.trim().parse().unwrap();
+                }
+                head.push_str(&line);
+            }
+            let mut buf = vec![0u8; len];
+            reader.read_exact(&mut buf).unwrap();
+            seen.push((head, String::from_utf8(buf).unwrap()));
+            let mut stream = stream;
+            let reason = if status == 200 { "OK" } else { "Error" };
+            let location = if (300..400).contains(&status) {
+                "Location: http://example.com/elsewhere\r\n"
+            } else {
+                ""
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status} {reason}\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+        seen
+    });
+    (base, handle)
+}
+
+/// `cli_env` と同じだが、開発者のシェルの OpenAI のキーと接続先を外す。
+fn cli_openai(args: &[&str], envs: &[(&str, &str)]) -> Output {
+    wys()
+        .args(args)
+        .env("WYS_RUNTIME_LIB", runtime_lib())
+        .env("WYS_RUNTIME_PYTHON_LIB", python_runtime_lib())
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("WYS_LLM_OPENAI_BASE_URL")
+        .env_remove("WYS_LLM_MODEL")
+        .envs(envs.iter().copied())
+        .output()
+        .expect("run wys")
+}
+
+const OPENAI_AGENT: &str = r#"
+type Plan = {title: str, steps: int}
+
+@tool(description="Adds two integers.")
+def add(a: int, b: int) -> int uses pure:
+    return a + b
+
+@agent(tools=[add], capabilities=["llm"], max_llm_calls=3, max_tool_calls=2)
+async def planner() -> Result[Plan, LlmError] uses llm:
+    req = LlmRequest(model="", system="Plan.", messages=[Message(role="user", content="go")], max_tokens=256)
+    return await llm_generate[Plan](req)
+
+async def main() -> None uses io, llm:
+    match await planner():
+        case Ok(p):
+            print(p.title + " " + to_json(p.steps))
+        case Err(e):
+            print(e.kind + ": " + e.message)
+    u = llm_usage()
+    print(to_json(u.llm_calls) + " " + to_json(u.input_tokens) + " " + to_json(u.output_tokens))
+"#;
+
+/// `WYS_LLM_PROVIDER=openai`: ツールの要求 → ツールの結果 → 型付きの出力の往復（ADR-0035 論点 1〜6・8）。
+#[test]
+fn openai_provider_round_trips_tools_and_typed_output() {
+    let (base, server) = fake_openai_server(vec![
+        (200, r#"{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_a","type":"function","function":{"name":"add","arguments":"{\"a\":2,\"b\":3}"}}]}}],"usage":{"prompt_tokens":20,"completion_tokens":5}}"#.into()),
+        (200, r#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"title\":\"sum\",\"steps\":5}"}}],"usage":{"prompt_tokens":30,"completion_tokens":7}}"#.into()),
+    ]);
+    let path = scratch("openai_round_trip", OPENAI_AGENT);
+    let record = path.with_extension("jsonl");
+    let out = cli_openai(
+        &["run", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", "openai"),
+            ("WYS_LLM_OPENAI_BASE_URL", &base),
+            ("WYS_LLM_MODEL", "local-model"),
+            ("WYS_LLM_RECORD", record.to_str().unwrap()),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(stdout, "sum 5\n2 50 12\n");
+    let seen = server.join().unwrap();
+    assert_eq!(seen.len(), 2);
+    let (head, body) = &seen[0];
+    assert!(head.starts_with("POST /v1/chat/completions "), "{head}");
+    // ループバックでキーがなければ、Authorization を送らない
+    assert!(
+        !head.to_ascii_lowercase().contains("authorization"),
+        "{head}"
+    );
+    let b: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(b["model"], "local-model");
+    assert_eq!(b["max_completion_tokens"], 256);
+    assert_eq!(
+        b["messages"][0],
+        serde_json::json!({"role": "system", "content": "Plan."})
+    );
+    assert_eq!(b["tools"][0]["function"]["name"], "add");
+    assert_eq!(b["parallel_tool_calls"], false);
+    assert_eq!(b["response_format"]["json_schema"]["strict"], true);
+    let b: serde_json::Value = serde_json::from_str(&seen[1].1).unwrap();
+    let m = b["messages"].as_array().unwrap();
+    assert_eq!(m[2]["tool_calls"][0]["id"], "call_a");
+    assert_eq!(
+        m[3],
+        serde_json::json!({"role": "tool", "tool_call_id": "call_a", "content": "5"})
+    );
+    // 記録のヘッダは openai で、接続先の URL は記録に入らない
+    let rec = std::fs::read_to_string(&record).unwrap();
+    assert!(
+        rec.starts_with("{\"kind\":\"header\",\"model\":\"local-model\",\"provider\":\"openai\""),
+        "{rec}"
+    );
+    assert!(!rec.contains("127.0.0.1"), "{rec}");
+}
+
+/// キーがあれば Bearer で送り、HTTP のエラーの文面からキーを伏せる（ADR-0035 論点 3）。
+#[test]
+fn openai_provider_sends_the_key_and_hides_it_in_errors() {
+    let (base, server) = fake_openai_server(vec![(
+        401,
+        r#"{"error":{"type":"invalid_request_error","message":"Incorrect API key provided: sk-test-xyz","code":"invalid_api_key"}}"#.into(),
+    )]);
+    let path = scratch("openai_key", OPENAI_AGENT);
+    let out = cli_openai(
+        &["run", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", "openai"),
+            ("WYS_LLM_OPENAI_BASE_URL", &base),
+            ("WYS_LLM_MODEL", "m"),
+            ("OPENAI_API_KEY", "sk-test-xyz"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.starts_with("provider: HTTP 401 invalid_request_error: Incorrect API key provided: [redacted] (invalid_api_key)\n"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("sk-test-xyz"));
+    let seen = server.join().unwrap();
+    assert!(
+        seen[0]
+            .0
+            .to_ascii_lowercase()
+            .contains("authorization: bearer sk-test-xyz"),
+        "{}",
+        seen[0].0
+    );
+}
+
+/// 送る前に止める設定の誤り: ループバックでない http、キーのない外部、モデルの指定なし（ADR-0035 論点 2〜4）。
+/// どれもネットワークに出ず、文面に URL を出さない。
+#[test]
+fn openai_provider_refuses_unsafe_or_incomplete_settings() {
+    let path = scratch("openai_settings", OPENAI_AGENT);
+    for (envs, expected) in [
+        (
+            vec![
+                ("WYS_LLM_OPENAI_BASE_URL", "http://models.example.com/v1"),
+                ("WYS_LLM_MODEL", "m"),
+            ],
+            "provider: WYS_LLM_OPENAI_BASE_URL must use https (http is allowed only for localhost, 127.0.0.0/8 and ::1)\n",
+        ),
+        (
+            vec![
+                (
+                    "WYS_LLM_OPENAI_BASE_URL",
+                    "http://localhost@evil.example/v1",
+                ),
+                ("WYS_LLM_MODEL", "m"),
+            ],
+            "provider: WYS_LLM_OPENAI_BASE_URL must not contain a user name, password, query or fragment\n",
+        ),
+        (
+            vec![
+                ("WYS_LLM_OPENAI_BASE_URL", "https://models.example.com/v1"),
+                ("WYS_LLM_MODEL", "m"),
+            ],
+            "provider: OPENAI_API_KEY is not set\n",
+        ),
+        (
+            vec![("WYS_LLM_OPENAI_BASE_URL", "http://127.0.0.1:9/v1")],
+            "provider: set WYS_LLM_MODEL to the model name\n",
+        ),
+    ] {
+        let mut all = vec![("WYS_LLM_PROVIDER", "openai")];
+        all.extend(envs);
+        let out = cli_openai(&["run", path.to_str().unwrap()], &all);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stdout.starts_with(expected), "{expected}: {stdout}");
+        assert!(!stdout.contains("example"), "{stdout}");
+    }
+}
+
+/// 3xx は追わずに失敗にし、`Location` を書かない（ADR-0035 論点 2）。
+#[test]
+fn openai_provider_does_not_follow_redirects() {
+    let (base, server) = fake_openai_server(vec![(307, "{}".into())]);
+    let path = scratch("openai_redirect", OPENAI_AGENT);
+    let out = cli_openai(
+        &["run", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", "openai"),
+            ("WYS_LLM_OPENAI_BASE_URL", &base),
+            ("WYS_LLM_MODEL", "m"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.starts_with("provider: HTTP 307 (redirects are not followed)\n"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("example.com"), "{stdout}");
+    assert_eq!(server.join().unwrap().len(), 1);
+}
+
+/// `wys llm-proxy` と `wys llm-proxy-openai` は余分な引数を拒否する（ADR-0035 論点 1）。
+#[test]
+fn llm_proxies_take_no_arguments() {
+    for cmd in ["llm-proxy", "llm-proxy-openai"] {
+        let out = cli(&[cmd, "--api", "openai"]);
+        assert_ne!(out.status.code(), Some(0), "{cmd}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(&format!("{cmd} takes no arguments")),
+            "{cmd}"
+        );
+    }
+}
+
+/// 使用量のない 200 の応答は「トークン数が分からない」になり、同じ agent の次の呼び出しを予算で止める
+/// （Codex のレビュー。黙って課金なしとして数えない）。
+#[test]
+fn openai_reply_without_usage_closes_the_token_budget() {
+    let (base, server) = fake_openai_server(vec![(
+        200,
+        r#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"hi"}}]}"#
+            .into(),
+    )]);
+    let src = r#"
+@agent(capabilities=["io", "llm"], max_tokens=1000)
+async def twice() -> Result[str, LlmError] uses io, llm:
+    req = LlmRequest(model="", system="", messages=[Message(role="user", content="go")], max_tokens=10)
+    match await llm_generate[str](req):
+        case Ok(t):
+            return Ok(t)
+        case Err(e):
+            print("first: " + e.kind)
+    return await llm_generate[str](req)
+
+async def main() -> None uses io, llm:
+    match await twice():
+        case Ok(t):
+            print("ok " + t)
+        case Err(e):
+            print("second: " + e.kind)
+"#;
+    let path = scratch("openai_no_usage", src);
+    let out = cli_openai(
+        &["run", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", "openai"),
+            ("WYS_LLM_OPENAI_BASE_URL", &base),
+            ("WYS_LLM_MODEL", "m"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        stdout,
+        "first: provider\nsecond: budget\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(server.join().unwrap().len(), 1);
 }

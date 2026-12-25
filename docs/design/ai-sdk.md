@@ -223,6 +223,7 @@ M6 から、注釈のない関数の Effect は推論する（ADR-0024）。`use
 |---|---|
 | 未設定 | ランタイム内のモック。`llm_mock_push` の順に消費する |
 | `anthropic` | `wys llm-proxy` を子プロセスとして起動する。`wys` の探索順: `WYS_LLM_PROXY` → ビルド時に埋めたコンパイラの絶対パス → `PATH` |
+| `openai` | `wys llm-proxy-openai` を子プロセスとして起動する（OpenAI 互換の Chat Completions API。§8.4、ADR-0035）。探索は `anthropic` と同じ |
 | `cmd:<path>` | `<path>` を引数なしで起動する（シェルを通さない）。同じプロトコル |
 | `replay:<path>` | 記録を順に返す（§19） |
 | `mock:<path>` | ファイルの応答を 1 行ずつ返す（子プロセスもネットワークも使わない。§19、ADR-0033） |
@@ -251,7 +252,16 @@ M6 から、注釈のない関数の Effect は推論する（ADR-0024）。`use
 
 ### 8.3 `wys llm-proxy`（Anthropic Messages API の adapter）
 
-`ANTHROPIC_API_KEY` を proxy だけが読む。`anthropic-version: 2026-10-21`、既定のモデル `claude-opus-5-5`（`WYS_LLM_MODEL` で変更）、ツールは `tool_choice: {type: "auto", disable_parallel_tool_use: true}`、出力スキーマは `output_config.format`（`json_schema`）、安全分類器の拒否は `fallbacks: "default"`（ヘッダ `server-side-fallback-2026-07-01`）で再実行し、それでも `refusal` なら `error` 行。`max_tokens` の既定は 16000。ソケットのタイムアウトは接続 10 秒、全体 600 秒と要求の `timeout_ms` の小さいほう。HTTP の失敗は `error.type: error.message` だけを `error` 行にし、ヘッダやキーは含めない。proxy は stderr に要求や応答を書かない。
+`ANTHROPIC_API_KEY` を proxy だけが読む。`anthropic-version: 2026-10-21`、既定のモデル `claude-opus-5-5`（`WYS_LLM_MODEL` で変更）、ツールは `tool_choice: {type: "auto", disable_parallel_tool_use: true}`、出力スキーマは `output_config.format`（`json_schema`）、安全分類器の拒否は `fallbacks: "default"`（ヘッダ `server-side-fallback-2026-07-01`）で再実行し、それでも `refusal` なら `error` 行。`max_tokens` の既定は 16000。ソケットのタイムアウトは接続 10 秒、全体 600 秒と要求の `timeout_ms` の小さいほう。HTTP の失敗は `error.type: error.message` だけを `error` 行にし、ヘッダやキーは含めない。proxy は stderr に要求や応答を書かない。`wys llm-proxy` は引数を取らない（余分な引数は拒否する）。
+
+### 8.4 `wys llm-proxy-openai`（OpenAI 互換の Chat Completions API の adapter、ADR-0035）
+
+- **接続先:** `WYS_LLM_OPENAI_BASE_URL`（既定 `https://api.openai.com/v1`）に `/chat/completions` を足した URL。URL のパーサで読み、`https` はどこでも、`http` はホストがループバック（`localhost` との完全一致、`127.0.0.0/8`、`::1`）のときだけ。userinfo・クエリ・フラグメントがあれば拒否。名前は解決しない。環境の HTTP プロキシは使わない。リダイレクトは追わず、3xx は `HTTP 3xx (redirects are not followed)`。設定の誤りは要求ごとの `error` 行で返し、送らない。文面に URL を出さない。
+- **キー:** `OPENAI_API_KEY` を proxy だけが読み、あれば `Authorization: Bearer` で送る（ループバックの `http` でも送る）。ループバックでない接続先でキーがなければ `OPENAI_API_KEY is not set`。
+- **モデル:** 要求の `model` → `WYS_LLM_MODEL`。既定はなく、どちらもなければ `set WYS_LLM_MODEL to the model name`。
+- **要求:** `system` は先頭の `{"role":"system"}`。前の応答の `assistant` は、proxy が入れた `{role, content, tool_calls}` をそのまま戻す（文字列なら `{"role":"assistant","content":str}`）。ツールの結果は `{"role":"tool","tool_call_id","content"}`（`is_error` なら本文の先頭に `error: `）。ツールは `{"type":"function","function":{name, description, parameters}}` と `parallel_tool_calls: false`。出力スキーマは `response_format`（`json_schema`、名前 `output`）で、`strict` は最上位が record で `dict` と `Unknown` を含まないときだけ `true`。`max_tokens` は `max_completion_tokens` として送る（0 なら送らない）。タイムアウトは §8.3 と同じ。
+- **応答:** `choices[0].message` と `usage.prompt_tokens` / `completion_tokens`（0 以上の整数）がなければ `malformed API response: ...`。`arguments` は JSON の文字列として読み（オブジェクトならそのまま、空・欠落・null は `{}`、読めなければ `malformed tool arguments`）、`id` がなければ `call_<assistant の発話の数>_<n>` を振って `assistant` にも書く。`finish_reason` は `stop` → `end_turn`、`tool_calls` → `tool_use`、`length` → `max_tokens`。`refusal` か `content_filter` は `error` 行。200 の応答から作る `error` 行には `usage` を添える。`usage` の数が読めなければ、読めた数は残し、読めない数を `"unknown"` にする（ランタイムは「トークン数が分からない」として課金ありとみなし、以後の `max_tokens` を閉じる。表に出る文面はランタイムの `malformed provider response: ...`）。ツールの要求がオブジェクトでない、`arguments` が文字列・オブジェクト・null 以外、`content` が文字列・null・text のパーツの配列以外、旧式の `function_call`、`tool_calls` のない `finish_reason: tool_calls` も `error` 行。`content` のパーツは `text` を連結する。`cost_usd` は付けない（価格表はない。`max_cost_usd` のある agent は止まる）。
+- **エラーの文面:** `HTTP <状態> <error.type>: <error.message> (<error.code>)`（`error` が文字列ならその文字列）。キーの値は `[redacted]` に替え、1 KiB に切り詰める。転送の失敗は `request failed: <種類>` だけ（URL を含めない）。
 
 ## 9. 監査とプライバシー（NFR-005、AC-007）
 
@@ -297,9 +307,10 @@ async def main() -> None uses io, llm:
 
 | 変数 | 読む側 | 意味 |
 |---|---|---|
-| `WYS_LLM_PROVIDER` | ランタイム | 未設定 = モック / `anthropic` / `cmd:<path>` / `replay:<path>`（M6、§19）/ `mock:<path>`（ADR-0033、§19） |
+| `WYS_LLM_PROVIDER` | ランタイム | 未設定 = モック / `anthropic` / `openai`（ADR-0035）/ `cmd:<path>` / `replay:<path>`（M6、§19）/ `mock:<path>`（ADR-0033、§19） |
 | `WYS_LLM_PROXY` | ランタイム | `wys` の実行ファイルの場所（任意） |
-| `WYS_LLM_MODEL` | ランタイム・proxy | 既定のモデル |
+| `WYS_LLM_MODEL` | ランタイム・proxy | 既定のモデル（`openai` では必須） |
+| `WYS_LLM_OPENAI_BASE_URL` | `wys llm-proxy-openai` | 接続先（既定 `https://api.openai.com/v1`。§8.4） |
 | `WYS_CAPABILITIES` | ランタイム | 配備時の Capability の縮小 |
 | `WYS_APPROVAL` | ランタイム | `deny`（既定）/ `allow` / `prompt` |
 | `WYS_AUDIT` | ランタイム | 監査イベントの出力先 |
@@ -364,7 +375,7 @@ ADR-0023 論点 1〜6 のとおりに実装した。仕様の解釈として決�
 
 - **プロバイダの失敗の `message`**（どれも `Err(kind="provider")`）:
   - 起動できない: `cannot start the provider <path>: <理由>`
-  - 未知の値: `unknown WYS_LLM_PROVIDER value <値> (use anthropic, cmd:<path>, mock:<path> or replay:<path>)`
+  - 未知の値: `unknown WYS_LLM_PROVIDER value <値> (use anthropic, openai, cmd:<path>, mock:<path> or replay:<path>)`
   - 応答の行が JSON でない、`text` がない、ツールの呼び出しに `id` / `name` がない: `malformed provider response: ...`
   - `error` 行: その文字列をそのまま
   - 子プロセスが応答を返さずに終わった・書き込めない: `the provider exited`

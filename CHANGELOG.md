@@ -6,12 +6,14 @@
 
 ### 変更（破壊的）
 
+- **`wys llm-proxy` は引数を受け付けなくなった**（ADR-0035 論点 1）。余分な引数があれば失敗する。
 - **`wys test` は `WYS_LLM_` で始まる環境変数（プロバイダ・モデル・proxy・記録）を、テストのプロセスに渡さない**（ADR-0033）。テストは常に既定のモックで動き、プロバイダを export したシェルでもネットワークに出ない。`WYS_CAPABILITIES` / `WYS_APPROVAL` / `WYS_AUDIT` / `WYS_TRACE` は渡す。環境のプロバイダでテストを回していた場合は、`wys run` で動かす。
 - **組み込みの名前 `read_file` / `env` と型の名前 `IoError` が予約された**（ADR-0034）。同じ名前の利用者の関数と型は E0209 になる。`env` という名前のローカル変数は使える。
 - **`WYS_CAPABILITIES` を設定している場合、`fs` / `env` は名前を書かない限り外れる**（未知の名前は無視 = 縮小、の規則のまま）。
 
 ### 追加
 
+- **`WYS_LLM_PROVIDER=openai`**: OpenAI 互換の Chat Completions API（OpenAI、手元の Ollama・vLLM など）のプロバイダ（ADR-0035）。新しい副コマンド `wys llm-proxy-openai` が `OPENAI_API_KEY` を読み、接続先は `WYS_LLM_OPENAI_BASE_URL`（`http://` はループバックだけ）。モデル名（`WYS_LLM_MODEL`）は必須。費用は計算しないので、`max_cost_usd` のある agent は止まる。`env("OPENAI_API_KEY")` は `None`。`wys eval --record` は `WYS_LLM_OPENAI_BASE_URL` を残す。
 - **`read_file(path) -> Result[str, IoError]` と `env(name) -> str | None`**（ADR-0034）。新しい Effect / Capability `fs` と `env` を実行時に強制する（agent の既定は `io, llm` のまま）。`read_file` の拒否は `Err(kind="denied")`、`env` の拒否は実行時エラー。ファイルは 16 MiB まで、不正な UTF-8 は `Err`、通常のファイル以外は `Err(kind="other")`（書き手のいない FIFO でも止まらない）。`env("ANTHROPIC_API_KEY")` は `None`（事故を減らすためで、保証ではない）。`fs` / `env` はサンドボックスではない（`docs/security.md` 3 章）。
 - **`WYS_LLM_PROVIDER=mock:<path>`**: 応答の JSON 行のファイルを 1 行ずつ返すモック（ADR-0033）。子プロセスもネットワークも使わない。`WYS_LLM_RECORD` と組み合わせて、実際のモデルなしに記録を作れる。応答はほかのプロバイダと同じ検査を通り、`llm_mock_push` は実行時エラー、記録のヘッダの `provider` は `mock`。
 - AI SDK のガイドに「テストと本番を 1 つのファイルに書く」（テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない）。

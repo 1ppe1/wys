@@ -42,7 +42,8 @@
 
 ### 2.5 秘密情報とプライバシー（NFR-005、ADR-0023 論点 16、ADR-0025）
 
-- proxy 以外のランタイムのコードは `ANTHROPIC_API_KEY` を読まない（読むのは proxy の `wys llm-proxy` だけ）。`env("ANTHROPIC_API_KEY")` は Capability があっても `None` を返し、監査 `capability_denied`（`protected name`）を残す。ただしこれは事故を減らすための拒否で、保証ではない（3 章）。proxy のエラーの文面は HTTP の状態と API のエラーの種類・文面だけで、ヘッダとキーは含まない。proxy は要求と応答をログに書かない。
+- proxy 以外のランタイムのコードは `ANTHROPIC_API_KEY` と `OPENAI_API_KEY` を読まない（読むのは proxy の `wys llm-proxy` と `wys llm-proxy-openai` だけ）。`env("ANTHROPIC_API_KEY")` と `env("OPENAI_API_KEY")` は Capability があっても `None` を返し、監査 `capability_denied`（`protected name`）を残す。ただしこれは事故を減らすための拒否で、保証ではない（3 章）。proxy のエラーの文面は HTTP の状態と API のエラーの種類・文面だけで、ヘッダとキーは含まない。proxy は要求と応答をログに書かない。
+- `wys llm-proxy-openai` の接続先（`WYS_LLM_OPENAI_BASE_URL`）は、`https` か、ループバック（`localhost`・`127.0.0.0/8`・`::1`）の `http` だけ。userinfo・クエリ・フラグメントのある URL は拒否し、名前は解決せず、環境の HTTP プロキシを使わず、リダイレクトを追わない（ADR-0035）。キーはループバックの `http` にも送るので、手元のサーバー以外を `localhost` で待たせない。エラーの文面のキーの値は伏せ字にし、接続先の URL は記録・トレース・エラーの文面に書かない。
 - 監査（`WYS_AUDIT`）とトレース（`WYS_TRACE`）は、既定では本文（system プロンプト、メッセージ、応答、ツールの引数と戻り値）を含まない。トレースの本文は `WYS_TRACE_CONTENT=1` の明示の opt-in。
 - 記録（`WYS_LLM_RECORD`）には本文が入る（利用者が名指しで作るファイル）。権限は 0600 で、既にあるファイルやシンボリックリンクは外してから新しく作る（リンクの先を書き換えない。#145）。監査とトレースのファイルは `O_NOFOLLOW` で開く。
 - proxy と `cmd:` のプロバイダは、シェルを通さずに起動する（空白や引用符で引数を注入できない）。`/` を含むパスは実在と実行の権限を確かめる。
@@ -64,7 +65,7 @@
 
 ## 3. 保証しないこと（範囲外）
 
-- **`fs` と `env` はサンドボックスではない**（ADR-0034 論点 10）。範囲は絞らず、全部か無しか。(a) `fs` を持てば、プロセスが読めるファイルは何でも読める（認証情報のファイル、`.env`、Linux の `/proc/self/environ` を通した環境変数と API キーを含む）。(b) `env` を持てば、`ANTHROPIC_API_KEY` 以外の環境変数（`cmd:` のプロバイダや他のサービスのキーを含む）は読める。(c) 読んだ値をプロンプトに入れれば、記録（`WYS_LLM_RECORD`）とトレースの本文（`WYS_TRACE_CONTENT=1`）に残る。agent には `fs` / `env` を渡さず、`main` で読んだ文面を渡す形を勧める。パスをモデルが決めるツールには `approval="required"` を付ける。
+- **`fs` と `env` はサンドボックスではない**（ADR-0034 論点 10）。範囲は絞らず、全部か無しか。(a) `fs` を持てば、プロセスが読めるファイルは何でも読める（認証情報のファイル、`.env`、Linux の `/proc/self/environ` を通した環境変数と API キーを含む）。(b) `env` を持てば、`ANTHROPIC_API_KEY` と `OPENAI_API_KEY` 以外の環境変数（`cmd:` のプロバイダや他のサービスのキーを含む）は読める。(c) 読んだ値をプロンプトに入れれば、記録（`WYS_LLM_RECORD`）とトレースの本文（`WYS_TRACE_CONTENT=1`）に残る。agent には `fs` / `env` を渡さず、`main` で読んだ文面を渡す形を勧める。パスをモデルが決めるツールには `approval="required"` を付ける。
 - **`io` は実行時に強制しない**。`print` などの `io` は静的な検査（`uses io`）だけで、`WYS_CAPABILITIES` から `io` を外しても `print` は動く。実行時に強制するのは `llm` / `python` / `exit` / `fs` / `env`（`docs/design/ai-sdk.md` 7.2）。
 - **Python のコードはサンドボックスではない**（ADR-0018）。`python` の Capability を持つ agent は、Python を通して何でもできる。また、Python の値の変換（`list` のサブクラスの `__len__` / `__getitem__`）と解放（`__del__`）では利用者の Python が動き得る。変換は型検査で `python` の Effect を要求するが、解放は Effect を要求しない（終了時など）。
 - **利用者のプログラムの誤り**、利用者が指定した `cmd:` のプロバイダ、LLM の出力の内容そのもの（誤り・偏り）は範囲外。
