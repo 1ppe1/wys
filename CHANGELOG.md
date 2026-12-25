@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+実際の agent プログラムを書いてテストできるようにする版。入力をファイルから読み、同じファイルにテストを書き、モデルなしで記録を作って再生できる。OpenAI 互換の API（手元の Ollama など）でも動く。
+
 ### 変更（破壊的）
 
 - **`wys llm-proxy` は引数を受け付けなくなった**（ADR-0035 論点 1）。余分な引数があれば失敗する。
@@ -18,6 +22,10 @@
 - **`WYS_LLM_PROVIDER=mock:<path>`**: 応答の JSON 行のファイルを 1 行ずつ返すモック（ADR-0033）。子プロセスもネットワークも使わない。`WYS_LLM_RECORD` と組み合わせて、実際のモデルなしに記録を作れる。応答はほかのプロバイダと同じ検査を通り、`llm_mock_push` は実行時エラー、記録のヘッダの `provider` は `mock`。
 - AI SDK のガイドに「テストと本番を 1 つのファイルに書く」（テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない）。
 - **agent の例**（`examples/agents/`）を新しい書き方に: 入力をファイルから読み（`-- <ファイル>`）、同じファイルに `test_*` を書く。記録は `replies.jsonl` を `mock:` で返して作り直した。承認つきのツールの例（`refund`）を追加。
+
+### 変更
+
+- CI で VS Code の拡張を実際の VS Code の中で起動し、`wys lsp` の診断とホバーが届くことを確かめる（`editors/vscode` の `npm run test:launch`。1ppe1/wys#31）。
 
 ### 修正
 
@@ -56,5 +64,6 @@
 - **配布**: `scripts/release.sh`（`bin/` + `lib/` のアーカイブと `SHA256SUMS`）、`scripts/install.sh`（SHA-256 を確かめてから入れる）。対象は macOS arm64（Tier 1）と Linux x86_64（Tier 2）。
 - **文書**: 入門、AI SDK、Python 連携、リファレンス、セキュリティ、ベンチマーク、安定性。
 
+[0.2.0]: https://github.com/1ppe1/wys/releases/tag/v0.2.0
 [0.1.1]: https://github.com/1ppe1/wys/releases/tag/v0.1.1
 [0.1.0]: https://github.com/1ppe1/wys/releases/tag/v0.1.0

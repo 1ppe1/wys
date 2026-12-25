@@ -13,7 +13,7 @@ Install a release. The script verifies the SHA-256 of the archive before unpacki
 ```sh
 curl -fsSL https://raw.githubusercontent.com/1ppe1/wys/main/scripts/install.sh | sh    # the latest release, into ~/.local
 scripts/install.sh --prefix "$HOME/.local"          # the same, from a checkout
-scripts/install.sh --from-archive wys-0.1.0-aarch64-apple-darwin.tar.gz   # from a local archive
+scripts/install.sh --from-archive wys-0.2.0-aarch64-apple-darwin.tar.gz   # from a local archive
 ```
 
 Or build from source (you need the Rust toolchain):

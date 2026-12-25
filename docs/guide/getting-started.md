@@ -11,7 +11,7 @@
 ```sh
 curl -fsSL https://raw.githubusercontent.com/1ppe1/wys/main/scripts/install.sh | sh    # GitHub Releases の最新を ~/.local に
 scripts/install.sh --prefix "$HOME/.local"          # 同じことを、手元のリポジトリから
-scripts/install.sh --from-archive wys-0.1.0-aarch64-apple-darwin.tar.gz   # 手元のアーカイブ
+scripts/install.sh --from-archive wys-0.2.0-aarch64-apple-darwin.tar.gz   # 手元のアーカイブ
 ```
 
 ソースから作る（Rust のツールチェーンが要る）:

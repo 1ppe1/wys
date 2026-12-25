@@ -11,7 +11,7 @@ Syntax highlighting and language server support for [wys](https://github.com/1pp
 2. Download `wys-<version>.vsix` from [Releases](https://github.com/1ppe1/wys/releases) and install it:
 
    ```sh
-   code --install-extension wys-0.1.1.vsix
+   code --install-extension wys-0.2.0.vsix
    ```
 
 ## Settings
