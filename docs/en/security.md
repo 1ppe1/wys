@@ -76,10 +76,13 @@ What we want to protect:
 - AddressSanitizer does not instrument the runtime library (Rust) itself, only the generated code.
 - Windows is not supported (ADR-0029).
 
-The remaining hardening (ASan / Miri for the runtime) is tracked in #146. The hash for string keys of `dict` is SipHash with a random seed per process, and a line of a provider response is limited to 16 MiB (#146).
+- **Miri (2026-12-25, 1ppe1/wys#32):** the runtime's unit tests were run under Miri (nightly, Stacked Borrows). The `json`, `schema` and `ai` tests and the basic runtime tests (18 tests) run, and Miri found aliasing in `wys_dict_push` / `wys_dict_erase` (a field of the object was read through a raw pointer after a `&mut` to the dict was created), which was fixed. The `task` tests (19 tests) start child processes and do not run under Miri (`posix_spawn` is unsupported). Dict keys are held as `i64`, so integer-to-pointer casts occur and `-Zmiri-permissive-provenance` is needed. Immortal strings in the tests are reported as leaks, as intended. It is not in CI (it needs nightly). Command: `MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-permissive-provenance -Zmiri-ignore-leaks" cargo +nightly miri test -p wys_runtime --lib -- --skip task::`.
+
+The remaining hardening (ASan for the runtime) is tracked in #146. The hash for string keys of `dict` is SipHash with a random seed per process, and a line of a provider response is limited to 16 MiB (#146).
 
 ## 4. Review log
 
 | Date | Scope | Result |
 |---|---|---|
+| 2026-12-25 | The runtime's unit tests under Miri (1ppe1/wys#32) | One aliasing issue (`wys_dict_push` / `wys_dict_erase`) fixed. The `task` tests do not run under Miri (section 3) |
 | 2026-11-11 | Release task T11 (Fable): capabilities / approval / budgets, tool arguments, the proxy, secrets, the language server, memory safety, and temporary files | No P1. Four P2 issues fixed (#143 validation of `usage` and the limit on `latency_ms`, #144 escaping in the approval question, #145 how output and temporary files are created). P3 items are in section 3 of this document and in #146 |

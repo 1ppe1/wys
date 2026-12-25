@@ -555,7 +555,11 @@ pub unsafe extern "C" fn wys_dict_find(d: *const DictObj, key: i64) -> i64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wys_dict_push(d: *mut DictObj, key: i64) -> i64 {
     // SAFETY: 関数の安全条件どおり。
-    let (obj, inner) = unsafe { (&mut *d, &mut *(*d).inner) };
+    // `inner` は `obj` から読む（`&mut *d` を作った後に `(*d).inner` を生ポインタで読むと、Stacked Borrows では
+    // 先の参照が無効になる。Miri で見つけた。1ppe1/wys#32）
+    let obj = unsafe { &mut *d };
+    // SAFETY: `inner` は辞書が持つ別の割り当てで、`obj` とは重ならない。
+    let inner = unsafe { &mut *obj.inner };
     let h = hash_key(inner.kind, key);
     // 負荷率 2/3 を超えないように索引表を作り直す（削除したエントリを詰め、足りなければ広げる）
     if (inner.hashes.len() + 1) * 3 > inner.index.len() * 2 {
@@ -633,7 +637,11 @@ pub unsafe extern "C" fn wys_dict_iter_next(d: *const DictObj, pos: i64, len0: i
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wys_dict_erase(d: *mut DictObj, e: i64) {
     // SAFETY: 関数の安全条件どおり。
-    let (obj, inner) = unsafe { (&mut *d, &mut *(*d).inner) };
+    // `inner` は `obj` から読む（`&mut *d` を作った後に `(*d).inner` を生ポインタで読むと、Stacked Borrows では
+    // 先の参照が無効になる。Miri で見つけた。1ppe1/wys#32）
+    let obj = unsafe { &mut *d };
+    // SAFETY: `inner` は辞書が持つ別の割り当てで、`obj` とは重ならない。
+    let inner = unsafe { &mut *obj.inner };
     let e = e as usize;
     let mask = inner.index.len() - 1;
     let mut i = (inner.hashes[e] as usize) & mask;
