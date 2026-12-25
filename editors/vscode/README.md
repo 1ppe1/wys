@@ -27,5 +27,7 @@ Run **wys: Restart Language Server** from the command palette after updating `wy
 ```sh
 npm ci
 npm test            # tokenize the examples with the grammar (vscode-textmate)
+npm run test:launch # start VS Code with the extension and check diagnostics and hover from `wys lsp`
+                    # (downloads VS Code into .vscode-test/; uses ../../target/debug/wys or WYS_BIN)
 npm run package     # type-check, bundle with esbuild, and build the .vsix
 ```

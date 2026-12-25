@@ -68,7 +68,8 @@
     "check": "tsc -p . --noEmit",
     "compile": "npm run check && esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node20 --minify",
     "package": "npm run compile && cp ../../LICENSE-MIT ../../LICENSE-APACHE . && vsce package --no-dependencies --skip-license",
-    "test": "node test/grammar.mjs"
+    "test": "node test/grammar.mjs",
+    "test:launch": "npm run compile && node test/launch/run.mjs"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -76,10 +77,11 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^3.0.0",
-    "typescript": "^5.4.0",
     "esbuild": "^0.25.0",
-    "vscode-textmate": "^9.2.0",
-    "vscode-oniguruma": "^2.0.1"
+    "typescript": "^5.4.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
   }
 }

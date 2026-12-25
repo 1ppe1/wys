@@ -28,3 +28,6 @@
 /scripts/poc5/results/
 /dist/
 __pycache__/
+
+# VS Code の拡張の起動テストが取ってくる VS Code（editors/vscode/test/launch）
+editors/vscode/.vscode-test/
