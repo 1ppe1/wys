@@ -48,6 +48,7 @@
 | [0032](0032-homebrew-tap-and-editor-extension.md) | Homebrew の tap と、VS Code の拡張の配布（ADR-0030 論点 1 を一部置き換え） | Accepted | 2026-11-17 |
 | [0033](0033-test-mocks-and-mock-file-provider.md) | テストのモックと本番を 1 つのファイルに書く、ファイルのモック（`mock:`）、モデルなしの記録（ADR-0022 論点 10・ADR-0025 論点 6〜11 に足す） | Accepted | 2026-12-09 |
 | [0034](0034-read-file-env-and-capabilities.md) | `read_file` / `env` と、`fs` / `env` の Effect・Capability（ADR-0014 論点 1・ADR-0023 論点 7・ADR-0024 論点 13 に足す） | Accepted | 2026-12-09 |
+| [0035](0035-openai-compatible-provider.md) | OpenAI 互換のプロバイダ（`WYS_LLM_PROVIDER=openai`、`wys llm-proxy-openai`。入れるかどうかもこの ADR で判断する） | Proposed | 2026-12-25 |
 
 ## 未決定事項との対応
 
@@ -64,6 +65,6 @@
 | 7 | MVPの対象OS/CPU、初期標準ライブラリ範囲 | Phase 1 | NFR-006 | [0003](0003-mvp-target-platform.md)（OS/CPU のみ）、[0034](0034-read-file-env-and-capabilities.md)（初期標準ライブラリ範囲の一部: ファイルと環境変数の読み取り） |
 | 8 | Python連携方式と対応バージョン、GIL/スレッド境界 | Phase 2 | INTEROP-001〜003 | [0018](0018-cpython-ffi-embedding.md) |
 | 9 | AI SDKを標準添付するか別パッケージとするか | Phase 2 | AI-001〜010 | [0022](0022-ai-sdk-surface.md) |
-| 10 | モデルプロバイダ抽象化、費用上限の算定方式、秘密情報保管、トレースのプライバシー方針 | Phase 2 | AI-006, AI-007, NFR-005 | [0023](0023-ai-runtime.md)、[0025](0025-trace-replay-eval-cost.md)（費用の上限とトレース） |
+| 10 | モデルプロバイダ抽象化、費用上限の算定方式、秘密情報保管、トレースのプライバシー方針 | Phase 2 | AI-006, AI-007, NFR-005 | [0023](0023-ai-runtime.md)、[0025](0025-trace-replay-eval-cost.md)（費用の上限とトレース）、[0035](0035-openai-compatible-provider.md)（OpenAI 互換のプロバイダ、Proposed） |
 | 11 | ライセンス、ガバナンス、パッケージレジストリ運用 | 公開前 | INTEROP-004 | [0028](0028-license-governance-and-security-reporting.md)（ライセンス・ガバナンス。レジストリは Phase 3） |
 | 12 | 具体的な性能SLOとサポート期間 | ベンチマーク・利用者検証後 | NFR-002 | [0029](0029-versioning-stability-and-support.md)（サポート期間のみ。SLO は未決） |
