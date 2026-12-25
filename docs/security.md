@@ -74,10 +74,13 @@
 - AddressSanitizer はランタイムのライブラリ（Rust）自体を計測していない（生成コードだけ）。
 - Windows は対象外（ADR-0029）。
 
-hardening の残り（ランタイムの ASan / Miri）は #146。`dict` の文字列のキーのハッシュはプロセスごとに乱数の種を持つ SipHash、プロバイダの応答の 1 行は 16 MiB まで（#146）。
+- **Miri（2026-12-25、1ppe1/wys#32）:** ランタイムの単体テストを Miri（nightly、Stacked Borrows）で回した。`json` / `schema` / `ai` とランタイムの基本のテスト（18 件）は回り、`wys_dict_push` / `wys_dict_erase` の参照の重なり（辞書への `&mut` を作った後に、同じオブジェクトのフィールドを生ポインタで読んでいた）を見つけて直した。`task` のテスト（19 件）は子プロセスを起動するので Miri では回らない（`posix_spawn` は未対応）。辞書のキーを `i64` で持つので整数からポインタへの変換があり、`-Zmiri-permissive-provenance` が要る。テストの中の不死の文字列はリークとして報告される（意図どおり）。CI には入れていない（nightly が要る）。手順: `MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-permissive-provenance -Zmiri-ignore-leaks" cargo +nightly miri test -p wys_runtime --lib -- --skip task::`。
+
+hardening の残り（ランタイムの ASan）は #146。`dict` の文字列のキーのハッシュはプロセスごとに乱数の種を持つ SipHash、プロバイダの応答の 1 行は 16 MiB まで（#146）。
 
 ## 4. 見直しの記録
 
 | 日付 | 範囲 | 結果 |
 |---|---|---|
+| 2026-12-25 | ランタイムの単体テストを Miri で（1ppe1/wys#32） | 参照の重なり 1 件（`wys_dict_push` / `wys_dict_erase`）を修正。`task` のテストは Miri で回らない（3 章） |
 | 2026-11-11 | 公開準備 T11（Fable）: Capability / 承認 / 予算、ツールの引数、proxy、秘密情報、LSP、メモリ安全性、一時ファイル | P1 なし。P2 4 件を修正（#143 `usage` の検証と `latency_ms` の上限、#144 承認の問いのエスケープ、#145 出力ファイルと一時ファイルの作り方）。P3 は本書の 3 章と #146 |
