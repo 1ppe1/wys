@@ -174,10 +174,15 @@ fn request_body(
 /// （振る `id` をターンをまたいで重複させない）。
 fn reply_line(resp: &serde_json::Value, turn: usize) -> serde_json::Value {
     let u = &resp["usage"];
-    let (Some(input), Some(output)) =
-        (u["prompt_tokens"].as_u64(), u["completion_tokens"].as_u64())
-    else {
-        return serde_json::json!({"error": "malformed API response: no usage"});
+    let (input, output) = (u["prompt_tokens"].as_u64(), u["completion_tokens"].as_u64());
+    let (Some(input), Some(output)) = (input, output) else {
+        // 読めた数は残し、読めない数は "unknown"（0 以上の整数でない値）にする。ランタイムはこれを「トークン数が
+        // 分からない」として課金ありとみなし、以後の max_tokens を閉じる（Codex のレビュー）
+        let known = |n: Option<u64>| n.map_or_else(|| "unknown".into(), serde_json::Value::from);
+        return serde_json::json!({
+            "error": "malformed API response: no usage",
+            "usage": {"input_tokens": known(input), "output_tokens": known(output)}
+        });
     };
     let usage = serde_json::json!({"input_tokens": input, "output_tokens": output});
     // 200 の応答から作る `error` 行には、すべて使用量を添える（課金されている）
@@ -194,6 +199,22 @@ fn reply_line(resp: &serde_json::Value, turn: usize) -> serde_json::Value {
     if finish == "content_filter" {
         return error("the model declined the request (content_filter)");
     }
+    if !message["function_call"].is_null() {
+        return error("malformed API response: function_call is not supported");
+    }
+    // 本文: 文字列、null（空）、または text のパーツの配列
+    let text = match &message["content"] {
+        serde_json::Value::String(t) => t.clone(),
+        serde_json::Value::Null => String::new(),
+        serde_json::Value::Array(parts)
+            if parts
+                .iter()
+                .all(|p| p["type"] == "text" && p["text"].is_string()) =>
+        {
+            parts.iter().filter_map(|p| p["text"].as_str()).collect()
+        }
+        _ => return error("malformed API response: content"),
+    };
     let mut calls = Vec::new();
     let mut echoed = Vec::new();
     for (n, tc) in message["tool_calls"]
@@ -202,15 +223,22 @@ fn reply_line(resp: &serde_json::Value, turn: usize) -> serde_json::Value {
         .iter()
         .enumerate()
     {
+        if !tc.is_object() {
+            return error("malformed API response: tool call");
+        }
         let f = &tc["function"];
-        let raw = f["arguments"].as_str().unwrap_or_default();
-        let args = if raw.trim().is_empty() {
-            serde_json::json!({})
-        } else {
-            match serde_json::from_str::<serde_json::Value>(raw) {
-                Ok(v) => v,
-                Err(_) => return error("malformed tool arguments"),
+        // arguments は JSON の文字列。オブジェクトで返すサーバーもある。欠落・null・空の文字列は {}
+        let args = match &f["arguments"] {
+            serde_json::Value::Null => serde_json::json!({}),
+            serde_json::Value::String(raw) if raw.trim().is_empty() => serde_json::json!({}),
+            serde_json::Value::String(raw) => {
+                match serde_json::from_str::<serde_json::Value>(raw) {
+                    Ok(v) => v,
+                    Err(_) => return error("malformed tool arguments"),
+                }
             }
+            serde_json::Value::Object(_) => f["arguments"].clone(),
+            _ => return error("malformed tool arguments"),
         };
         let id = tc["id"]
             .as_str()
@@ -220,6 +248,9 @@ fn reply_line(resp: &serde_json::Value, turn: usize) -> serde_json::Value {
         let mut e = tc.clone();
         e["id"] = id.into();
         echoed.push(e);
+    }
+    if calls.is_empty() && finish == "tool_calls" {
+        return error("malformed API response: finish_reason is tool_calls without tool calls");
     }
     let mut assistant = serde_json::json!({"role": "assistant", "content": message["content"]});
     if !echoed.is_empty() {
@@ -232,7 +263,7 @@ fn reply_line(resp: &serde_json::Value, turn: usize) -> serde_json::Value {
         other => other,
     };
     serde_json::json!({
-        "text": content_str(&message["content"]),
+        "text": text,
         "tool_calls": calls,
         "usage": usage,
         "stop": stop,
@@ -262,6 +293,13 @@ fn status_error(code: u16, body: Option<&str>, key: Option<&str>) -> String {
         .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
         .map(|v| {
             let e = &v["error"];
+            // `{"error": "..."}` の形（Ollama など）。オブジェクトでなければ詳細を付けない
+            if let Some(m) = e.as_str() {
+                return format!(" {m}");
+            }
+            if !e.is_object() {
+                return String::new();
+            }
             let code = match &e["code"] {
                 serde_json::Value::String(s) => format!(" ({s})"),
                 serde_json::Value::Number(n) => format!(" ({n})"),
@@ -542,15 +580,20 @@ mod tests {
             &serde_json::json!({"choices": [{"message": {"content": "x"}}]}),
             0,
         );
+        // 使用量が読めなければ、読めた数は残し、読めない数は "unknown" にする（ランタイムが「トークン数が分からない」
+        // として以後の max_tokens を閉じる。Codex のレビュー）
         assert_eq!(
             no_usage,
-            serde_json::json!({"error": "malformed API response: no usage"})
+            serde_json::json!({"error": "malformed API response: no usage", "usage": {"input_tokens": "unknown", "output_tokens": "unknown"}})
         );
         let bad_usage = reply_line(
             &serde_json::json!({"choices": [{"message": {"content": "x"}}], "usage": {"prompt_tokens": -1, "completion_tokens": 1}}),
             0,
         );
-        assert!(bad_usage["error"].is_string() && bad_usage.get("usage").is_none());
+        assert_eq!(
+            bad_usage["usage"],
+            serde_json::json!({"input_tokens": "unknown", "output_tokens": 1})
+        );
         for (resp, msg) in [
             (
                 serde_json::json!({"choices": [], "usage": usage}),
@@ -577,6 +620,81 @@ mod tests {
                 "{msg}"
             );
         }
+    }
+
+    /// Fable のレビュー: 壊れた形の応答で proxy が死なず、引数や本文を黙って捨てない。
+    #[test]
+    fn odd_reply_shapes_are_handled_or_rejected() {
+        let usage = serde_json::json!({"prompt_tokens": 5, "completion_tokens": 1});
+        let reply = |message: serde_json::Value, finish: &str| {
+            reply_line(
+                &serde_json::json!({"choices": [{"finish_reason": finish, "message": message}], "usage": usage}),
+                0,
+            )
+        };
+        // オブジェクトでないツールの要求（panic しない）
+        let line = reply(serde_json::json!({"tool_calls": ["x"]}), "tool_calls");
+        assert_eq!(line["error"], "malformed API response: tool call");
+        assert_eq!(line["usage"]["input_tokens"], 5);
+        // arguments がオブジェクト（互換サーバー）ならそのまま使う。欠落と null は {}、ほかは壊れた引数
+        let line = reply(
+            serde_json::json!({"tool_calls": [{"id": "c", "function": {"name": "add", "arguments": {"a": 2}}}]}),
+            "tool_calls",
+        );
+        assert_eq!(line["tool_calls"][0]["args"], serde_json::json!({"a": 2}));
+        let line = reply(
+            serde_json::json!({"tool_calls": [{"id": "c", "function": {"name": "now"}}]}),
+            "tool_calls",
+        );
+        assert_eq!(line["tool_calls"][0]["args"], serde_json::json!({}));
+        let line = reply(
+            serde_json::json!({"tool_calls": [{"id": "c", "function": {"name": "f", "arguments": 3}}]}),
+            "tool_calls",
+        );
+        assert_eq!(line["error"], "malformed tool arguments");
+        // content がパーツの配列なら text を連結する。ほかの形は壊れた応答
+        let line = reply(
+            serde_json::json!({"content": [{"type": "text", "text": "he"}, {"type": "text", "text": "llo"}]}),
+            "stop",
+        );
+        assert_eq!(line["text"], "hello");
+        let line = reply(
+            serde_json::json!({"content": [{"type": "image_url"}]}),
+            "stop",
+        );
+        assert_eq!(line["error"], "malformed API response: content");
+        let line = reply(serde_json::json!({"content": 3}), "stop");
+        assert_eq!(line["error"], "malformed API response: content");
+        // 旧式の function_call と、tool_calls のない finish_reason=tool_calls
+        let line = reply(
+            serde_json::json!({"content": null, "function_call": {"name": "f", "arguments": "{}"}}),
+            "function_call",
+        );
+        assert_eq!(
+            line["error"],
+            "malformed API response: function_call is not supported"
+        );
+        let line = reply(serde_json::json!({"content": null}), "tool_calls");
+        assert_eq!(
+            line["error"],
+            "malformed API response: finish_reason is tool_calls without tool calls"
+        );
+    }
+
+    #[test]
+    fn http_errors_with_other_body_shapes_keep_their_detail() {
+        assert_eq!(
+            status_error(404, Some(r#"{"error": "model 'x' not found"}"#), None),
+            "HTTP 404 model 'x' not found"
+        );
+        assert_eq!(
+            status_error(422, Some(r#"{"detail": "bad"}"#), None),
+            "HTTP 422"
+        );
+        assert_eq!(
+            status_error(400, Some(r#"{"error": "key sk-1 bad"}"#), Some("sk-1")),
+            "HTTP 400 key [redacted] bad"
+        );
     }
 
     #[test]

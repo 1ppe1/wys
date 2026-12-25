@@ -3068,8 +3068,24 @@ fn fake_openai_server(
     );
     let handle = std::thread::spawn(move || {
         let mut seen = Vec::new();
+        // テストが固まらないように、接続と読み込みに期限を付ける（Fable のレビュー）
+        listener.set_nonblocking(true).unwrap();
         for (status, body) in replies {
-            let (stream, _) = listener.accept().unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let stream = loop {
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        assert!(std::time::Instant::now() < deadline, "no request came");
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    Err(e) => panic!("{e}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+                .unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut head = String::new();
             let mut len = 0usize;
@@ -3089,9 +3105,14 @@ fn fake_openai_server(
             seen.push((head, String::from_utf8(buf).unwrap()));
             let mut stream = stream;
             let reason = if status == 200 { "OK" } else { "Error" };
+            let location = if (300..400).contains(&status) {
+                "Location: http://example.com/elsewhere\r\n"
+            } else {
+                ""
+            };
             write!(
                 stream,
-                "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status} {reason}\r\n{location}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
             .unwrap();
@@ -3294,6 +3315,7 @@ fn openai_provider_does_not_follow_redirects() {
         stdout.starts_with("provider: HTTP 307 (redirects are not followed)\n"),
         "{stdout}"
     );
+    assert!(!stdout.contains("example.com"), "{stdout}");
     assert_eq!(server.join().unwrap().len(), 1);
 }
 
@@ -3308,4 +3330,50 @@ fn llm_proxies_take_no_arguments() {
             "{cmd}"
         );
     }
+}
+
+/// 使用量のない 200 の応答は「トークン数が分からない」になり、同じ agent の次の呼び出しを予算で止める
+/// （Codex のレビュー。黙って課金なしとして数えない）。
+#[test]
+fn openai_reply_without_usage_closes_the_token_budget() {
+    let (base, server) = fake_openai_server(vec![(
+        200,
+        r#"{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"hi"}}]}"#
+            .into(),
+    )]);
+    let src = r#"
+@agent(capabilities=["io", "llm"], max_tokens=1000)
+async def twice() -> Result[str, LlmError] uses io, llm:
+    req = LlmRequest(model="", system="", messages=[Message(role="user", content="go")], max_tokens=10)
+    match await llm_generate[str](req):
+        case Ok(t):
+            return Ok(t)
+        case Err(e):
+            print("first: " + e.kind)
+    return await llm_generate[str](req)
+
+async def main() -> None uses io, llm:
+    match await twice():
+        case Ok(t):
+            print("ok " + t)
+        case Err(e):
+            print("second: " + e.kind)
+"#;
+    let path = scratch("openai_no_usage", src);
+    let out = cli_openai(
+        &["run", path.to_str().unwrap()],
+        &[
+            ("WYS_LLM_PROVIDER", "openai"),
+            ("WYS_LLM_OPENAI_BASE_URL", &base),
+            ("WYS_LLM_MODEL", "m"),
+        ],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        stdout,
+        "first: provider\nsecond: budget\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(server.join().unwrap().len(), 1);
 }
