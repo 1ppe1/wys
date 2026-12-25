@@ -1,0 +1,3 @@
+{"text": "", "tool_calls": [{"id": "t1", "name": "lookup_order", "args": {"order_id": "A-1001"}}], "usage": {"input_tokens": 240, "output_tokens": 20}, "stop": "tool_use", "latency_ms": 5}
+{"text": "", "tool_calls": [{"id": "t2", "name": "issue_refund", "args": {"order_id": "A-1001", "amount_cents": 3200}}], "usage": {"input_tokens": 290, "output_tokens": 30}, "stop": "tool_use", "latency_ms": 4}
+{"text": "I have refunded 32.00 for order A-1001. Sorry about the lamp!", "tool_calls": [], "usage": {"input_tokens": 330, "output_tokens": 30}, "stop": "end_turn", "latency_ms": 6}

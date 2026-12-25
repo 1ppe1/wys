@@ -15,6 +15,7 @@
 - **`read_file(path) -> Result[str, IoError]` と `env(name) -> str | None`**（ADR-0034）。新しい Effect / Capability `fs` と `env` を実行時に強制する（agent の既定は `io, llm` のまま）。`read_file` の拒否は `Err(kind="denied")`、`env` の拒否は実行時エラー。ファイルは 16 MiB まで、不正な UTF-8 は `Err`、通常のファイル以外は `Err(kind="other")`（書き手のいない FIFO でも止まらない）。`env("ANTHROPIC_API_KEY")` は `None`（事故を減らすためで、保証ではない）。`fs` / `env` はサンドボックスではない（`docs/security.md` 3 章）。
 - **`WYS_LLM_PROVIDER=mock:<path>`**: 応答の JSON 行のファイルを 1 行ずつ返すモック（ADR-0033）。子プロセスもネットワークも使わない。`WYS_LLM_RECORD` と組み合わせて、実際のモデルなしに記録を作れる。応答はほかのプロバイダと同じ検査を通り、`llm_mock_push` は実行時エラー、記録のヘッダの `provider` は `mock`。
 - AI SDK のガイドに「テストと本番を 1 つのファイルに書く」（テストの応答は `test_*` の中で `llm_mock_push` し、`main` には書かない）。
+- **agent の例**（`examples/agents/`）を新しい書き方に: 入力をファイルから読み（`-- <ファイル>`）、同じファイルに `test_*` を書く。記録は `replies.jsonl` を `mock:` で返して作り直した。承認つきのツールの例（`refund`）を追加。
 
 ## [0.1.1] - 2026-11-17
 

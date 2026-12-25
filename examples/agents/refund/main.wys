@@ -1,0 +1,96 @@
+# 承認: 返金のように取り消せない操作は、ツールに approval="required" を付け、実行の前に人の承認を求める。
+# 承認の方針は WYS_APPROVAL（既定は deny = 拒否、allow、prompt = 端末で尋ねる）。拒否はモデルに伝えられ、モデルは続きを生成する。
+# 返金した回数は、モデルの答えではなく監査のイベントで数える（LLM の出力を信頼しない）。
+#
+#   WYS_LLM_PROVIDER=anthropic WYS_LLM_MODEL=<モデル名> WYS_APPROVAL=prompt wys run examples/agents/refund/main.wys -- examples/agents/refund/message.txt
+#   WYS_LLM_PROVIDER=replay:examples/agents/refund/recording.jsonl wys run examples/agents/refund/main.wys -- examples/agents/refund/message.txt
+#   wys test examples/agents/refund/main.wys
+@tool(description="Look up an order by its id. Returns the item and the amount paid in cents.")
+def lookup_order(order_id: str) -> str uses pure:
+    if order_id == "A-1001":
+        return "A-1001: 1 desk lamp, paid 3200 cents, delivered broken"
+    return order_id + ": no such order"
+
+@tool(description="Refund an order. This cannot be undone.", approval="required")
+def issue_refund(order_id: str, amount_cents: int) -> str uses io:
+    print("[refund] " + order_id + " " + to_json(amount_cents) + " cents")
+    return "refunded " + to_json(amount_cents) + " cents for " + order_id
+
+@agent(
+    tools=[lookup_order, issue_refund],
+    capabilities=["io", "llm"],
+    max_llm_calls=4,
+    max_tool_calls=3
+)
+async def support(message: str) -> Result[str, LlmError] uses io, llm:
+    req = LlmRequest(
+        model="",
+        system="You are a support agent. Look up the order before refunding it. Refund at most what was paid.",
+        messages=[Message(role="user", content=message)],
+        max_tokens=1024
+    )
+    return await llm_generate[str](req)
+
+# 返金のツールが実際に動いた回数と、承認で拒否された回数を、監査のイベントから数える。
+# 引数が型に合わなかった呼び出し（schema_rejected）は、tool_called の後に記録され、ツールは動いていない。
+def refund_summary() -> str:
+    issued = 0
+    denied = 0
+    for ev in audit_events():
+        match ev.tool:
+            case str():
+                if ev.tool == "issue_refund":
+                    if ev.kind == "tool_called":
+                        issued = issued + 1
+                    if ev.kind == "schema_rejected":
+                        issued = issued - 1
+                    if ev.kind == "approval_denied":
+                        denied = denied + 1
+            case None:
+                pass
+    return "refunds: " + to_json(issued) + " issued, " + to_json(denied) + " denied"
+
+async def main() -> None uses io, llm, fs:
+    path = arg(0)
+    if path is None:
+        print("usage: wys run examples/agents/refund/main.wys -- <message file>")
+        return
+    match read_file(path):
+        case Ok(message):
+            match await support(message):
+                case Ok(reply):
+                    print("agent: " + reply)
+                case Err(e):
+                    print("stopped: " + e.kind)
+            print(refund_summary())
+        case Err(e):
+            print("cannot read " + path + ": " + e.kind)
+
+# テスト（wys test）。応答は test_* の中で llm_mock_push し、main には書かない（ADR-0033）。
+async def test_refund_needs_approval() -> None uses io, llm:
+    llm_mock_push(
+        MockResponse(
+            text="",
+            tool_calls=[
+                MockToolCall(
+                    name="issue_refund",
+                    args_json="{\"order_id\": \"A-1001\", \"amount_cents\": 3200}"
+                )
+            ],
+            input_tokens=1,
+            output_tokens=1,
+            latency_ms=0
+        )
+    )
+    llm_mock_push(
+        MockResponse(text="done", tool_calls=[], input_tokens=1, output_tokens=1, latency_ms=0)
+    )
+    match await support("refund A-1001"):
+        case Ok(reply):
+            assert(reply == "done")
+        case Err(_e):
+            assert(False)
+    assert(refund_summary() == "refunds: 0 issued, 1 denied")
+
+def test_lookup_order_reports_unknown_orders() -> None:
+    assert(lookup_order("Z-9") == "Z-9: no such order")
