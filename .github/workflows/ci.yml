@@ -34,3 +34,13 @@ jobs:
         env:
           WYS_PYTHON: ${{ steps.python.outputs.python-path }}
           WYS_REQUIRE_PYTHON: "1"
+      # VS Code の中で拡張を起動し、`wys lsp` の診断とホバーが届くことを確かめる（T6、1ppe1/wys#31。PoC6 の基準 2）。
+      # VS Code を取ってくるので scripts/ci.sh には入れない。Linux は画面がないので xvfb-run の下で動かす
+      - name: VS Code extension launch test
+        working-directory: editors/vscode
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:launch
+          else
+            npm run test:launch
+          fi

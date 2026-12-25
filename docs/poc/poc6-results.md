@@ -1,6 +1,6 @@
 # PoC6: LSP のスパイク（M6 T9）
 
-- **状態:** 成功基準 1・3・4・5 を満たした。**基準 2（ユーザーの手元のエディタでの確認）はユーザーの確認待ち**（下の「基準 2 の手順」）。転換基準には当たらない
+- **状態:** 成功基準 1〜5 を満たした。基準 2（エディタでの確認）は、2026-12-25 にユーザーの判断で「CI の起動テスト」に替え、VS Code の拡張の起動テスト（`editors/vscode/test/launch/`。VS Code の中で `.wys` を開き、`wys lsp` の E0201 の診断とホバーが届くことを確かめる）が macOS と Linux の CI で通った（1ppe1/wys#31）。転換基準には当たらない
 - **期限:** 3 営業日（`docs/plans/m6.md`「PoC6 の判定」、2026-11-12 まで）。着手 2026-11-07
 - **コード:** `crates/wys_lsp`（新しいクレート。`lsp-server` 0.7.9 + `lsp-types` 0.97.0）、`wys lsp`（`crates/wys_cli/src/main.rs`）、`wys_span::SourceMap::file_at`。T10 / T11 で本実装に育てる（この PR は捨てずにマージする）
 
@@ -54,7 +54,9 @@
 - Windows は CI の対象外（URI の変換は入れたが、確かめていない）。
 - `lsp-server` は、壊れた枠（`Content-Length` の中身が JSON でない）で読み取りのスレッドが止まり、サーバーが終わる（仕様の `-32700` で続ける口がない）。`lsp-server` を選ぶ代償として受け入れる。
 
-## 基準 2 の手順（ユーザー）
+## 基準 2 の手順（手元で確かめる場合）
+
+CI では `editors/vscode` の `npm run test:launch` が同じことを確かめる。手元のエディタで確かめるなら:
 
 `cargo build --release` の後、エディタの汎用 LSP クライアントで `target/release/wys lsp` を `.wys` のファイルに結び付ける。例（Neovim 0.11 の組み込みクライアント。`~/.config/nvim/init.lua`）:
 
