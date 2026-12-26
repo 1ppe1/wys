@@ -1,6 +1,6 @@
 # Getting started
 
-> This is a translation of [docs/guide/getting-started.md](../guide/getting-started.md) as of commit `cdfcc83`. The Japanese document is the source of truth (ADR-0031).
+> This is a translation of [docs/guide/getting-started.md](../guide/getting-started.md) as of commit `7882ec5`. The Japanese document is the source of truth (ADR-0031).
 
 First steps with `wys`. You write code that reads much like Python, the compiler checks the types, and then it builds a native executable. A test (`guide_code_blocks_run`) runs every `wys` example in this document and checks that the output matches what is written here.
 
@@ -13,7 +13,7 @@ Install a release. The script verifies the SHA-256 of the archive before unpacki
 ```sh
 curl -fsSL https://raw.githubusercontent.com/1ppe1/wys/main/scripts/install.sh | sh    # the latest release, into ~/.local
 scripts/install.sh --prefix "$HOME/.local"          # the same, from a checkout
-scripts/install.sh --from-archive wys-0.1.0-aarch64-apple-darwin.tar.gz   # from a local archive
+scripts/install.sh --from-archive wys-0.2.0-aarch64-apple-darwin.tar.gz   # from a local archive
 ```
 
 Or build from source (you need the Rust toolchain):

@@ -2,7 +2,7 @@
   "name": "wys",
   "displayName": "wys",
   "description": "Syntax highlighting and language server support for the wys language",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "1ppe1",
   "license": "MIT OR Apache-2.0",
   "repository": {
