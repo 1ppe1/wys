@@ -4,7 +4,7 @@
 
 `wys` is a statically typed, compiled language for writing programs that call LLMs and run tool-using agents. It reads much like Python, is type-checked ahead of time, and builds a standalone native executable. LLM calls and agents are written with ordinary functions and decorators from the standard SDK, and capabilities, approvals, and budgets are **enforced by the runtime**, not by instructions in a prompt.
 
-> **Status:** the latest release is [0.1.1](https://github.com/1ppe1/wys/releases/tag/v0.1.1) ([changes](CHANGELOG.md)). While the version is 0.y, syntax, builtins, and the CLI can change without notice ([stability and compatibility](docs/en/stability.md)).
+> **Status:** the latest release is [0.2.0](https://github.com/1ppe1/wys/releases/tag/v0.2.0) ([changes](CHANGELOG.md)). While the version is 0.y, syntax, builtins, and the CLI can change without notice ([stability and compatibility](docs/en/stability.md)).
 
 ## The runtime says no
 

@@ -4,7 +4,7 @@
 
 `wys` は、人間と AI の双方が安全に開発できることを目指す、静的型付きのコンパイル言語。Python に近い書き方で、型を検査してから単独の Native 実行ファイルを作る。LLM の呼び出しとツールを使うエージェントを標準の関数とデコレータで書け、権限・承認・予算は**ランタイムが強制する**（プロンプトでの指示に頼らない）。
 
-> **現在のステータス:** 最新版は [0.1.1](https://github.com/1ppe1/wys/releases/tag/v0.1.1)（[変更履歴](CHANGELOG.md)。Phase 2 の AI ネイティブ MVP まで）。0.y の間は構文・組み込み・CLI が予告なく変わり得る（[安定性と互換性](docs/stability.md)）。
+> **現在のステータス:** 最新版は [0.2.0](https://github.com/1ppe1/wys/releases/tag/v0.2.0)（[変更履歴](CHANGELOG.md)。Phase 2 の AI ネイティブ MVP まで）。0.y の間は構文・組み込み・CLI が予告なく変わり得る（[安定性と互換性](docs/stability.md)）。
 
 ## 特徴
 
