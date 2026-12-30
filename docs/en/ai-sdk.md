@@ -124,7 +124,7 @@ export OPENAI_API_KEY=...               # read only by the proxy (wys llm-proxy-
 WYS_LLM_PROVIDER=openai WYS_LLM_MODEL=<model name> wys run program.wys
 ```
 
-`openai` does not compute costs, so an agent with `max_cost_usd` stops because its cost is unknown. If the output type contains `dict` or `Unknown`, the server cannot be made to enforce the schema, and `Err(kind="schema")` may become more frequent (the runtime always validates the output).
+`openai` does not compute costs, so an agent with `max_cost_usd` stops because its cost is unknown. If the output type contains `dict` or `Unknown`, the server cannot be made to enforce the schema, and `Err(kind="schema")` may become more frequent (the runtime always validates the output). For an agent with tools, the schema is sent as an instruction in the system message instead of being enforced by the server (Ollama and similar servers cannot call tools while they enforce a schema; 1ppe1/wys#49). Because the server no longer enforces the shape, a model that ignores the instruction and returns an answer that does not fit the type causes more `Err(kind="schema")`, more often with smaller models. (A tool call with missing arguments was already `Err(kind="schema")`.)
 
 ### Tests and production in one file
 
