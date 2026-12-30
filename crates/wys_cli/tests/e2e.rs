@@ -3196,13 +3196,13 @@ fn openai_provider_round_trips_tools_and_typed_output() {
     let b: serde_json::Value = serde_json::from_str(body).unwrap();
     assert_eq!(b["model"], "local-model");
     assert_eq!(b["max_completion_tokens"], 256);
-    assert_eq!(
-        b["messages"][0],
-        serde_json::json!({"role": "system", "content": "Plan."})
-    );
+    let sys = b["messages"][0]["content"].as_str().unwrap();
+    assert!(sys.starts_with("Plan.\n\n"), "{sys}");
+    assert!(sys.contains("\"steps\""), "{sys}");
     assert_eq!(b["tools"][0]["function"]["name"], "add");
     assert_eq!(b["parallel_tool_calls"], false);
-    assert_eq!(b["response_format"]["json_schema"]["strict"], true);
+    // ツールがあるので response_format は送らず、スキーマは system に書く（1ppe1/wys#49）
+    assert!(b.get("response_format").is_none(), "{b}");
     let b: serde_json::Value = serde_json::from_str(&seen[1].1).unwrap();
     let m = b["messages"].as_array().unwrap();
     assert_eq!(m[2]["tool_calls"][0]["id"], "call_a");
@@ -3317,6 +3317,62 @@ fn openai_provider_does_not_follow_redirects() {
     );
     assert!(!stdout.contains("example.com"), "{stdout}");
     assert_eq!(server.join().unwrap().len(), 1);
+}
+
+/// 応答が `timeout_ms` までに来なければ、時間切れと分かる文面で失敗する（1ppe1/wys#49 の付記。前は
+/// `request failed: Network Error` だった）。ヘッダの前でも、本文の途中でも同じ（Fable のレビュー）。
+#[test]
+fn openai_provider_reports_a_timeout() {
+    use std::io::{Read as _, Write as _};
+    for partial in [
+        None,
+        Some("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!(
+            "http://127.0.0.1:{}/v1",
+            listener.local_addr().unwrap().port()
+        );
+        // 接続を受けて、何も返さない（または本文の途中まで返す）。クライアントが閉じるまで持ち続ける
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+                .unwrap();
+            let mut buf = [0u8; 4096];
+            let mut sent = false;
+            while let Ok(n) = stream.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                if let (Some(p), false) = (partial, sent) {
+                    stream.write_all(p.as_bytes()).unwrap();
+                    sent = true;
+                }
+            }
+        });
+        let program = OPENAI_AGENT.replace(
+            "max_llm_calls=3, max_tool_calls=2)",
+            "max_llm_calls=3, max_tool_calls=2, timeout_ms=1000)",
+        );
+        assert_ne!(program, OPENAI_AGENT);
+        let path = scratch("openai_timeout", &program);
+        let out = cli_openai(
+            &["run", path.to_str().unwrap()],
+            &[
+                ("WYS_LLM_PROVIDER", "openai"),
+                ("WYS_LLM_OPENAI_BASE_URL", &base),
+                ("WYS_LLM_MODEL", "m"),
+            ],
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.starts_with("provider: request failed: timed out\n"),
+            "{partial:?}: {stdout}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        server.join().unwrap();
+    }
 }
 
 /// `wys llm-proxy` と `wys llm-proxy-openai` は余分な引数を拒否する（ADR-0035 論点 1）。

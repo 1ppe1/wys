@@ -122,7 +122,7 @@ export OPENAI_API_KEY=...               # proxy（wys llm-proxy-openai）だけ�
 WYS_LLM_PROVIDER=openai WYS_LLM_MODEL=<モデル名> wys run program.wys
 ```
 
-`openai` は費用を計算しないので、`max_cost_usd` を付けた agent は「費用が分からない」として止まる。出力の型に `dict` や `Unknown` を含むと、サーバーにスキーマを強制させられず、`Err(kind="schema")` が増えることがある（出力は常にランタイムが検証する）。
+`openai` は費用を計算しないので、`max_cost_usd` を付けた agent は「費用が分からない」として止まる。出力の型に `dict` や `Unknown` を含むと、サーバーにスキーマを強制させられず、`Err(kind="schema")` が増えることがある（出力は常にランタイムが検証する）。ツールを持つ agent では、スキーマをサーバーに強制させず、system の指示として送る（Ollama などはスキーマを強制するとツールを呼べなくなる。1ppe1/wys#49）。サーバーが形を強制しないので、指示に従わず型に合わない答えを返すモデルでは `Err(kind="schema")` が増え得る。小さいモデルほど起きやすい（ツールの引数が欠けたときも、前から同じく `Err(kind="schema")`）。
 
 ### テストと本番を 1 つのファイルに書く
 

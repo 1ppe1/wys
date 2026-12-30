@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 修正
+
+- **`openai` のプロバイダで、ツールを持つ agent がツールを呼ばなかった**（Ollama など。1ppe1/wys#49）。出力のスキーマを `response_format` で送ると、Ollama は出力をスキーマに縛り、ツールを呼べなくなる。ツールがある要求では、スキーマを system の指示として送る（ADR-0035 の改訂）。答えは今までどおりランタイムが検証する。OpenAI でも、ツールを持つ agent では strict の構造化出力を使わなくなる。
+- `openai` のプロバイダで、応答が時間内に来なかったときのエラーが `request failed: Network Error` だった。`request failed: timed out` と書く。
+
 ## [0.2.0] - 2026-12-26
 
 実際の agent プログラムを書いてテストできるようにする版。入力をファイルから読み、同じファイルにテストを書き、モデルなしで記録を作って再生できる。OpenAI 互換の API（手元の Ollama など）でも動く。

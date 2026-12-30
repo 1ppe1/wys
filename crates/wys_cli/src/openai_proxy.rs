@@ -63,6 +63,11 @@ fn config(base: Option<&str>, key: Option<&str>) -> Result<(Endpoint, Option<Str
     Ok((ep, key))
 }
 
+/// ツールがある要求で、`response_format` の代わりに system に書く指示（1ppe1/wys#49）。続けてスキーマを書く。
+/// 出力を文法で縛るサーバー（Ollama など）は、`response_format` があるとツールを呼べなくなる。答えは
+/// いつもどおりランタイムが型として検査する（モデルの出力は信頼しない）。
+const SCHEMA_INSTRUCTION: &str = "When you give your final answer instead of calling a tool, reply with only a JSON value that matches this JSON Schema, with no code fences and no other text:";
+
 /// スキーマが strict の制約を満たすか（論点 5）。最上位が record で、`dict`（スキーマの
 /// `additionalProperties`）と `Unknown`（`{}`）を含まないときだけ真。
 fn strict_ok(schema: &serde_json::Value) -> bool {
@@ -119,8 +124,17 @@ fn request_body(
         .filter(|m| !m.is_empty())
         .or(env_model.filter(|m| !m.is_empty()))
         .ok_or("set WYS_LLM_MODEL to the model name")?;
+    let has_tools = req["tools"].as_array().is_some_and(|t| !t.is_empty());
+    let schema_in_system = has_tools && req["schema"].is_object();
+    let mut system = req["system"].as_str().unwrap_or("").to_string();
+    if schema_in_system {
+        if !system.is_empty() {
+            system.push_str("\n\n");
+        }
+        system.push_str(&format!("{SCHEMA_INSTRUCTION}\n{}", req["schema"]));
+    }
     let mut messages = Vec::new();
-    if let Some(system) = req["system"].as_str().filter(|s| !s.is_empty()) {
+    if !system.is_empty() {
         // 互換サーバーの多くは `developer` を解さないので `system` のまま
         messages.push(serde_json::json!({"role": "system", "content": system}));
     }
@@ -162,7 +176,7 @@ fn request_body(
         // ランタイムは 1 つずつ検査して実行する（無視するサーバーでも性質は変わらない）
         body["parallel_tool_calls"] = false.into();
     }
-    if req["schema"].is_object() {
+    if req["schema"].is_object() && !schema_in_system {
         body["response_format"] = serde_json::json!({"type": "json_schema", "json_schema": {
             "name": "output", "schema": req["schema"], "strict": strict_ok(&req["schema"])
         }});
@@ -354,6 +368,8 @@ fn call(
         {
             Ok(Ok(v)) => reply_line(&v, turn),
             Ok(Err(_)) => serde_json::json!({"error": "malformed API response: not JSON"}),
+            // 本文の途中の時間切れも、ヘッダの前と同じ文面にする（Fable のレビュー）
+            Err(e) if is_timeout(&e) => serde_json::json!({"error": "request failed: timed out"}),
             Err(_) => serde_json::json!({"error": "cannot read the API response"}),
         },
         Err(ureq::Error::Status(code, resp)) => {
@@ -362,8 +378,27 @@ fn call(
         }
         // ureq の `Transport` の表示は URL で始まるので、種類だけを書く
         Err(ureq::Error::Transport(t)) => {
-            serde_json::json!({"error": format!("request failed: {}", t.kind())})
+            serde_json::json!({"error": format!("request failed: {}", transport_kind(&t))})
         }
+    }
+}
+
+fn is_timeout(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+    )
+}
+
+/// 接続の失敗の種類。時間切れは ureq では `Network Error`（入出力の誤り）になるので、区別して書く。
+fn transport_kind(t: &ureq::Transport) -> String {
+    let timed_out = std::error::Error::source(t)
+        .and_then(|e| e.downcast_ref::<std::io::Error>())
+        .is_some_and(is_timeout);
+    if timed_out {
+        "timed out".into()
+    } else {
+        t.kind().to_string()
     }
 }
 
@@ -472,9 +507,12 @@ mod tests {
         assert!(b.get("max_completion_tokens").is_none());
         assert!(b.get("max_tokens").is_none());
         let m = b["messages"].as_array().unwrap();
-        assert_eq!(
-            m[0],
-            serde_json::json!({"role": "system", "content": "Be brief."})
+        assert_eq!(m[0]["role"], "system");
+        assert!(
+            m[0]["content"]
+                .as_str()
+                .unwrap()
+                .starts_with("Be brief.\n\n")
         );
         assert_eq!(m[1], serde_json::json!({"role": "user", "content": "plan"}));
         assert_eq!(m[2]["tool_calls"][0]["id"], "c1");
@@ -493,8 +531,18 @@ mod tests {
             serde_json::json!({"type": "object"})
         );
         assert_eq!(b["parallel_tool_calls"], false);
+        // ツールがあるときは response_format を送らず、スキーマを system に書く（1ppe1/wys#49。Ollama は
+        // response_format で出力を縛り、ツールを呼べなくなる）
+        assert!(b.get("response_format").is_none());
+        let mut req_schema_only = req.clone();
+        req_schema_only["tools"] = serde_json::json!([]);
+        let b = request_body(&req_schema_only, Some("llama3.2")).unwrap();
         assert_eq!(b["response_format"]["json_schema"]["strict"], true);
         assert_eq!(b["response_format"]["json_schema"]["name"], "output");
+        assert_eq!(
+            b["messages"][0],
+            serde_json::json!({"role": "system", "content": "Be brief."})
+        );
         let mut req2 = req.clone();
         req2["model"] = "gpt-x".into();
         req2["max_tokens"] = 100.into();
@@ -505,6 +553,31 @@ mod tests {
         assert_eq!(b["max_completion_tokens"], 100);
         assert!(b.get("tools").is_none() && b.get("parallel_tool_calls").is_none());
         assert!(b.get("response_format").is_none());
+    }
+
+    #[test]
+    fn with_tools_the_schema_goes_into_the_system_message() {
+        let schema = serde_json::json!({"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"], "additionalProperties": false});
+        let tools = serde_json::json!([{"name": "add", "description": "d", "input_schema": {"type": "object"}}]);
+        let req = serde_json::json!({"v": 1, "model": "m", "system": "Be brief.", "messages": [{"role": "user", "content": "go"}], "tools": tools, "schema": schema});
+        let b = request_body(&req, None).unwrap();
+        assert!(b.get("response_format").is_none());
+        assert_eq!(b["tools"][0]["function"]["name"], "add");
+        let sys = b["messages"][0]["content"].as_str().unwrap();
+        assert_eq!(
+            sys,
+            format!("Be brief.\n\n{SCHEMA_INSTRUCTION}\n{schema}"),
+            "{sys}"
+        );
+        // system がなければ、指示だけの system を先頭に置く
+        let mut req2 = req.clone();
+        req2["system"] = "".into();
+        let b = request_body(&req2, None).unwrap();
+        let m = b["messages"].as_array().unwrap();
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0]["role"], "system");
+        assert_eq!(m[0]["content"], format!("{SCHEMA_INSTRUCTION}\n{schema}"));
+        assert_eq!(m[1]["role"], "user");
     }
 
     #[test]
